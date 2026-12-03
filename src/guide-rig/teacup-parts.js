@@ -16,7 +16,7 @@ export function prepareTeacupParts(rig,view,image){
   return layer;
  };
  const bodyPart=crop(0,row*256,256,256,0,0);
- const body=add(bodyPart);
+ const body=add(bodyPart,true);
  const head=add(crop(448,row*256,256,216,0,0));
  const shoes=view.record.legs.map(({shoe},side)=>{
   const [x,y,w,h]=shoe.source;
@@ -27,9 +27,10 @@ export function prepareTeacupParts(rig,view,image){
   const layer=k=>crop(256+96*side,row*256+108*k,96,108,x,y);
   const puff=layer(0),bare=layer(1);
   if(row===2)return {...view.arms[side],sleeve:add(puff,true),forearm:add(bare,true)};
+  bare.image.getContext('2d').drawImage(puff.image,0,0);
+  if(row===0)return {...view.arms[side],sleeve:add(bare,true)};
   const [hx,hy,hw,hh]=arm.hand.source;
   const hand=add(crop(256+96*side,row*256+216,hw,hh,hx,hy));
-  bare.image.getContext('2d').drawImage(puff.image,0,0);
   return {hand,sleeve:add(bare,true)};
  });
  let sideCover;

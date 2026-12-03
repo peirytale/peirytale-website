@@ -81,7 +81,7 @@ export function runPose(record,phase,weight=1,contact=runContact(record),strideM
   const groundY=l.ankle[1]+depth*p.s*forward*weight;
   // Guide the airborne foot through the opening of the narrow painted
   // skirt. Sole contact and horizontal travel stay exact during stance.
-  const lift=legHeight*(.28+.26*trailing)*recovery*weight;
+  const lift=legHeight*(.28+.26*trailing)*recovery*weight/Math.max(1,strideMultiplier/1.4);
   const clearance=Math.max(1,groundY-hem-bodyY-3);
   const ankle=[l.ankle[0]+p.c*forward*weight,
                groundY-clearance*Math.tanh(lift/clearance)];

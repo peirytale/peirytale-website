@@ -7,7 +7,7 @@ export const actorConfig={
  // At the foreground stop the chibi is about 1.5 chair backs tall,
  // slightly taller than the hanging dress.
  height:{near:240*figureScale,far:214*figureScale,nearY:940,farY:740},
- speed:225*travelSpeed,perspectivePower:1.8,cornerRadius:10,braking:.16,
+ movementRate:1.5,speed:225*travelSpeed,perspectivePower:1.8,cornerRadius:10,braking:.16,
  // All interaction approaches are in front of the modeled furniture. This
  // fixed-view depth clearance keeps the billboard in that foreground lane.
  depthClearance:320,

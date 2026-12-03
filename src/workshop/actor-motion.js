@@ -13,7 +13,8 @@ export function makeMotion(points,{navigation=null,duration=null,entry=false,fro
  const length=travel.lengths.at(-1);
  const startRamp=fromRest ? 0.05 : 0;
  const travelDuration=duration??Math.max(.325,travel.times.at(-1)/config.speed/(1-config.braking/2));
- return {...travel,length,entry,startRamp,duration:travelDuration+startRamp/2};
+ const movementRate=entry?1:config.movementRate;
+ return {...travel,length,entry,movementRate,startRamp:startRamp/movementRate,duration:(travelDuration+startRamp/2)/movementRate};
 }
 export function motionSample(motion,time){
  const duration=motion.travelDuration??motion.duration;

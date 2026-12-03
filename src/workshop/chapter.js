@@ -10,12 +10,34 @@ export class WorkshopChapter{
   this.workshop=new WorkshopScene(adventure.renderer,loader,onFrame);this.target=adventure.target.clone();this.target.depthBuffer=false;
   this.actor=new WorkshopActor(this.workshop,adventure.atlas,adventure.flow,()=>this.emit(),adventure.guide);
   this.geometry=new THREE.PlaneGeometry(2,2);this.scene=new THREE.Scene();this.camera=new THREE.Camera();this.material=new THREE.ShaderMaterial({uniforms:{gold:{value:adventure.texture},room:{value:this.workshop.texture},reveal:{value:0}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D gold,room;uniform float reveal;varying vec2 p;void main(){float t=reveal*reveal*(3.-2.*reveal);gl_FragColor=vec4(mix(texture2D(gold,p).rgb,texture2D(room,p).rgb,t),1.);}',depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.geometry,this.material));
-  this.prepare();
  }
- get texture(){return ['workshop','prepared'].includes(this.mode)?this.workshop.texture:this.mode==='revealing'?this.target.texture:this.adventure.texture;}
- prepare(){if(this.workshop.loaded)return Promise.resolve();if(this.preparation)return this.preparation;this.error=null;this.preparing=true;this.emit();this.preparation=(async()=>{try{await this.workshop.prepare();}catch(e){this.error=e.message;}finally{this.preparing=false;this.preparation=null;this.emit();}})();return this.preparation;}
- setActive(active,quiet=false){this.active=active;this.quiet=quiet;this.last=null;this.actor.setQuiet(quiet);this.adventure.setActive(active&&this.mode==='castle',quiet);if(quiet&&this.mode==='revealing')this.enter();this.emit();}
+ get texture(){return ['workshop','prepared','returning'].includes(this.mode)?this.workshop.texture:this.mode==='revealing'?this.target.texture:this.adventure.texture;}
+ prepare(){
+  if(this.workshop.loaded)return Promise.resolve();
+  if(this.preparation)return this.preparation;
+  this.error=null;
+  this.preparing=true;
+  this.emit();
+  this.preparation=this.prepareWorkshop();
+  return this.preparation;
+ }
+ async prepareWorkshop(){
+  try{
+   await this.workshop.prepare(image=>this.actor.guide.prepareDirections(image));
+  }catch(error){
+   this.error=error.message;
+  }finally{
+   this.preparing=false;
+   this.preparation=null;
+   this.emit();
+  }
+ }
+ setActive(active,quiet=false){this.active=active;this.quiet=quiet;this.last=null;this.actor.setQuiet(quiet);this.adventure.setActive(active&&(this.mode==='castle'||this.mode==='returning'),quiet);if(quiet&&this.mode==='revealing')this.enter();this.emit();}
  cancel(){this.directRequested=false;this.mode='castle';this.time=0;this.last=null;this.workshop.cancelInteraction();this.actor.stop();this.workshop.selected=null;this.workshop.draw();this.adventure.cancel();this.emit();}
+ beginReturn(){
+  this.workshop.cancelInteraction();this.adventure.cancel();
+  this.mode='returning';this.adventure.rig.resume();this.emit();this.onFrame();
+ }
  back(){this.cancel();this.adventure.setActive(this.active,this.quiet);this.onFrame();}
  prepareDirectView(){this.workshop.cancelInteraction();this.actor.stop();this.workshop.selected=null;this.workshop.draw();this.mode='prepared';this.time=0;this.adventure.setActive(false,this.quiet);this.emit();this.onFrame();}
  reveal(){this.mode='revealing';this.time=0;this.last=null;this.adventure.setActive(false,this.quiet);this.blend(0);this.emit();if(this.quiet)this.enter();}
@@ -23,7 +45,9 @@ export class WorkshopChapter{
  tick(){
   if(!this.active||document.hidden||this.disposed){this.last=null;return false;}
   const now=performance.now(),elapsed=this.last==null?0:Math.max(0,(now-this.last)/1000),dt=Math.min(.1,elapsed);this.last=now;
+  if(this.mode==='returning')return this.adventure.tick();
   if(this.mode==='castle'){
+   if(this.adventure.state!=='idle'&&!this.workshop.loaded&&!this.preparing&&!this.error)this.prepare();
    const changed=this.adventure.tick();
    if(this.adventure.state==='lit'&&(!this.adventure.manual||this.quiet)){this.time+=dt;if(this.time>=room.transition.hold||this.quiet){if(this.workshop.loaded){this.mode='turning';this.time=0;this.adventure.setActive(false,this.quiet);this.emit();this.onTurn?.();}else this.emit();}}
    else this.time=0;

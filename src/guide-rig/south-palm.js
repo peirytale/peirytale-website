@@ -20,7 +20,7 @@ function sections(ctx,column){
  };
 }
 
-export function prepareSouthPalm(part,arm,atlas){
+export function preparePaintedPalm(part,arm,atlas,profile){
  const image=document.createElement('canvas');image.width=64;image.height=56;
  const ctx=image.getContext('2d'),[x,y]=arm.hand.atlas;
  ctx.drawImage(atlas,x,y+64,64,56,0,0,64,56);
@@ -53,10 +53,10 @@ export function prepareSouthPalm(part,arm,atlas){
  if(c.a<.001)discard;gl_FragColor=vec4(c.rgb/max(c.a,.00001),c.a);}`;
  return pose=>{
   const dx=pose.wrist[0]-pose.elbow[0],dy=pose.wrist[1]-pose.elbow[1];
-  const k=pose.cuffLift;
+  const k=profile?Math.max(0,Math.min(1,pose.flex)):pose.cuffLift;
   // Keep the relaxed hand soft at the wrist. At full flexion the knuckles
   // turn inward just short of the sleeve axis, as in the painted study.
-  const angle=Math.atan2(dy,dx)+Math.sign(dx)*.17*k;
+  const angle=profile?Math.atan2(ey,ex)+pose.handAngle:Math.atan2(dy,dx)+Math.sign(dx)*.10*k;
   const vx=Math.cos(angle),vy=Math.sin(angle);
   curl.value=k;
   const pos=geometry.attributes.position;

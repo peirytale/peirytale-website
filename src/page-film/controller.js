@@ -34,7 +34,7 @@ export class PageFilm{
   this.ready.catch(()=>{this.state='unavailable';this.emit();});
  }
  get texture(){return this.target.texture;}
- emit(){this.onState({state:this.state,time:this.video.currentTime,active:this.active,frames:this.frames,source:this.sources[this.sourceIndex],generation:this.generation,recoveries:this.recoveries,presentedTime:this.lastPresentedTime??-1});}
+ emit(){this.onState({state:this.state,time:this.video.currentTime,duration:this.video.duration,active:this.active,frames:this.frames,source:this.sources[this.sourceIndex],generation:this.generation,recoveries:this.recoveries,presentedTime:this.lastPresentedTime??-1});}
  makeVideoTexture(){this.videoTexture?.dispose();this.videoTexture=new THREE.VideoTexture(this.video);this.videoTexture.colorSpace=THREE.NoColorSpace;this.videoTexture.minFilter=this.videoTexture.magFilter=THREE.LinearFilter;}
  copy(texture){const r=this.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.frame.value=texture;r.autoClear=true;r.setRenderTarget(this.target);r.render(this.copyScene,this.camera);r.setRenderTarget(previous);r.autoClear=auto;this.onFrame();}
  tick(){if(this.disposed||!this.pendingFrame||this.quiet||this.staticFinal||this.pendingSeek!==null||(!this.nativePlaying&&!this.finishedNaturally)||this.video.readyState<2)return false;this.pendingFrame=false;this.copy(this.videoTexture);this.frames++;this.emit();return true;}

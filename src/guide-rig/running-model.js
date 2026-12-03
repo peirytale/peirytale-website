@@ -2,10 +2,11 @@ import {prepareTeacupParts} from './teacup-parts.js';
 import {Texture,LinearFilter} from 'three';
 import {landingFragment} from './landing.js';
 import {GuideRig} from './model.js';
-import {prepareSouthPalm} from './south-palm.js';
+import {preparePaintedPalm} from './south-palm.js';
 import metadata from './run-parts.json';
 import {curvedLimbPoint,paintedLegPoint,diagonalSleeve,projectedSleeve,runContact,runPose} from './run-motion.js';
 import {rigidPoint} from './deform.js';
+import {landmarks} from './proportions.js';
 import {gaitConfig} from './gait.js';
 // Carry the terminal band of the calf/sleeve on the same rigid transform
 // as its shoe/fist. Every overlapping painted pixel then meets its mate.
@@ -19,14 +20,33 @@ function attachedLimbPoint(point, source, target, rotation, projection) {
  return curved.map((v,i)=>rigid[i]+(v-rigid[i])*blend);
 }
 export class RunningGuideRig extends GuideRig{
- constructor(renderer,atlas,repair,runImage){super(renderer,atlas,repair);this.runImage=runImage;this.runViews=new Map();
+ constructor(renderer,atlas,repair,runImage){super(renderer,atlas,repair);this.runImage=runImage;this.runViews=new Map();this.contacts=new Map();
   if(runImage?.height===1792){
    this.landingAtlas=new Texture(runImage);
    this.landingAtlas.generateMipmaps=false;
    this.landingAtlas.minFilter=this.landingAtlas.magFilter=LinearFilter;
    this.landingAtlas.needsUpdate=true;
   }}
- async warm(){for(let row=0;row<8;row++){await new Promise(resolve=>typeof requestIdleCallback==='function'?requestIdleCallback(resolve,{timeout:100}):requestAnimationFrame(resolve));if(this.disposed)return false;this.draw(row,.25,1);this.draw(row,0,0);}return true;}
+ async prepareDirections(dressImage){
+  // Build one direction per idle turn while the workshop opens. Drawing here
+  // would overwrite the live castle guide's shared render target.
+  for(let row=0;row<8;row++){
+   if(this.runViews.get(row)?.dress)continue;
+   await new Promise(resolve=>{
+    if(typeof requestIdleCallback==='function')requestIdleCallback(resolve,{timeout:80});
+    else setTimeout(resolve,0);
+   });
+   if(this.disposed)return;
+   const view=this.runViews.get(row)||this.prepareRun(row);
+   if(!view.dress){
+    view.dress=prepareTeacupParts(this,view,dressImage);
+    for(const part of view.dress.meshes){
+     part.mesh.visible=false;
+     this.renderer.initTexture(part.texture);
+    }
+   }
+  }
+ }
  part(def){const [ax,ay,w,h]=def.atlas,[x,y]=def.source,image=Object.assign(document.createElement('canvas'),{width:w,height:h});image.getContext('2d').drawImage(this.runImage,ax,ay,w,h,0,0,w,h);return {image,x,y};}
  joined(defs){const parts=defs.map(d=>this.part(d)),x=Math.min(...parts.map(p=>p.x)),y=Math.min(...parts.map(p=>p.y)),right=Math.max(...parts.map(p=>p.x+p.image.width)),bottom=Math.max(...parts.map(p=>p.y+p.image.height)),image=Object.assign(document.createElement('canvas'),{width:right-x,height:bottom-y}),ctx=image.getContext('2d');for(const p of parts)ctx.drawImage(p.image,p.x-x,p.y-y);return {image,x,y};}
  prepareRun(row){
@@ -34,8 +54,8 @@ export class RunningGuideRig extends GuideRig{
    sleeve:add(row===2?this.part(a.upper):this.joined([a.upper,a.lower,a.cap]),true),
    forearm:row===2?add(this.part(a.lower),true):null,
    hand:add(this.part(a.hand))
-  })),contact=runContact(record),v={original,record,legs,arms,meshes,contact};
-  if(row===2)arms.forEach((parts,side)=>{parts.posePalm=prepareSouthPalm(parts.hand,record.arms[side],this.runImage);});
+  })),contact=this.contact(row),v={original,record,legs,arms,meshes,contact};
+  if(row===2||row===0)arms.forEach((parts,side)=>{parts.posePalm=preparePaintedPalm(parts.hand,record.arms[side],this.runImage,row===0);});
   const body=document.createElement('canvas');
   body.width=body.height=256;
   const bc=body.getContext('2d');
@@ -120,7 +140,13 @@ export class RunningGuideRig extends GuideRig{
   }
   original.meshes.push(...meshes);this.runViews.set(row,v);return v;
  }
- strideScale(row){return (this.runViews.get(row)||this.prepareRun(row)).contact.stride/gaitConfig.stride;}
+ // Calibration samples a full gait cycle. Route segments and the rendered
+ // pose must share the same result, even before this direction has a mesh.
+ contact(row){
+  if(!this.contacts.has(row))this.contacts.set(row,runContact(metadata.views[row]));
+  return this.contacts.get(row);
+ }
+ strideScale(row){return this.contact(row).stride/gaitConfig.stride;}
  draw(row,phase,weight=1){
   if(this.disposed)return this.texture;if(!this.runImage)return super.draw(row,phase,weight);
   const v=this.runViews.get(row)||this.prepareRun(row),o=v.original;
@@ -156,6 +182,21 @@ export class RunningGuideRig extends GuideRig{
   // Follow that bend so the painted sleeve stays broad across the forearm.
   const sleeveProjection=Math.min(1,sideProjection*1.9);
   let rank=0;const order=p=>p.mesh.renderOrder=rank++,curve=(part,source,target,rotation,projection=sideProjection)=>this.deform(part,p=>attachedLimbPoint(p,source,target,rotation,projection)),rigid=(part,from,to,angle=0)=>this.deform(part,p=>rigidPoint(p,from,to,angle));
+  if(dressImage){
+   // Let each side of the hem follow the ankle on that side of the skirt.
+   // The waist stays pinned and the cloth settles with the legs.
+   const [left,right]=pose.legs.map((leg,i)=>leg.ankle[0]-v.record.legs[i].ankle[0]);
+   const center=(v.record.legs[0].hip[0]+v.record.legs[1].hip[0])/2;
+   const waist=landmarks[row][2]-52;
+   const position=outfit.body.geometry.attributes.position;
+   outfit.body.source.forEach(([x,y],i)=>{
+    const drop=Math.max(0,Math.min(1,(y-waist)/58));
+    const side=Math.max(-1,Math.min(1,(x-center)/28));
+    const sweep=side<0?Math.min(0,left,right):Math.max(0,left,right);
+    position.setX(i,x+sweep*Math.abs(side)*drop*drop*.74);
+   });
+   position.needsUpdate=true;
+  }
   const leg=side=>{
    const a=v.record.legs[side],b=pose.legs[side],{skin,shoe}=v.legs[side];
    const footwear=outfit.shoes?.[side]??shoe;

@@ -2,7 +2,8 @@ import './style.css';
 import {copy,sequence,pageTypography,pageTextRows,chapterIndex,readingViewCopy} from './content/book.js';
 import {BookScene} from './book-scene.js';
 import {Music} from './music.js';
-import {pageFilmCopy} from './content/page-film.js';
+import {pageFilmCopy,castlePrologue} from './content/page-film.js';
+import {CastlePrologue} from './page-film/prologue.js';
 import {AssetLoader} from './asset-loader.js';
 import {loadingCopy} from './content/loading.js';
 import {adventure as adventureConfig,adventureCopy} from './castle-adventure/config.js';
@@ -32,6 +33,7 @@ readingToggle.hidden=true;
 readingHelp.id='reading-help';
 readingHelp.className='sr-only';
 stage.append(readingToggle,readingHelp);
+const prologue=new CastlePrologue(stage);
 const workshopBounds=new Map(objects.map(({id,polygon})=>{
  const xs=polygon.map(point=>toPage(point)[0]/workshopRoom.size[0]);
  return [id,[Math.min(...xs),Math.max(...xs)]];
@@ -45,7 +47,6 @@ function getReadingView(portrait){
  let chapterView=null;
  if(portrait&&!playing){
   if(textSpread(index)&&(!turning||textSpread(targetIndex)))chapterView='text';
-  if(!turning&&index===4&&(!scene||film?.complete&&!scene.completion))chapterView='castle';
   if(!turning&&index===5&&workshopEntered)chapterView='workshop';
  }
  const hidden=!startupReady||contents||!chapterView;
@@ -147,9 +148,13 @@ async function handoffRig(){
  }catch(error){rigHandoff=false;console.warn('Local castle animation unavailable; keeping completed artwork.',error.message);}
 }
 function filmState(state){
- // Prefetch bytes while painting. Decode and build the next scenes after the
- // movie ends, so their texture uploads and shader work cannot stall it.
- if(state.active&&(state.state==='playing'||(quiet&&state.state==='finished')))loader.startStage('castlePlaying');
+ prologue.sync(state,lang,scene&&index===4&&!quiet&&!turning&&!contents&&!playing,scene);
+ // Prepare the small castle rig ahead of the last frame. Workshop surfaces and
+ // articulated poses are allocated only when the reader enters the doorway.
+ if(state.active&&(state.state==='playing'||(quiet&&state.state==='finished'))){
+  loader.startStage('castlePlaying');
+  if(!rigPromise)prepareRig().catch(error=>console.warn('Castle preparation deferred',error.message));
+ }
  if(scene&&!directWorkshop&&state.state==='finished'&&(film?.finishedNaturally||(quiet&&film?.complete)))handoffRig();
  canvas.dataset.filmState=state.state;canvas.dataset.filmTime=state.time.toFixed(4);canvas.dataset.filmActive=String(state.active);canvas.dataset.filmFrames=String(state.frames);canvas.dataset.filmSource=state.source;canvas.dataset.filmGeneration=String(state.generation);canvas.dataset.filmRecoveries=String(state.recoveries);canvas.dataset.filmPresentedTime=state.presentedTime.toFixed(4);
  syncNavigation();
@@ -161,7 +166,8 @@ async function syncFilm(){
  const castleActive=()=>active()&&index===4&&!directWorkshop;
  film?.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});
  if(rigHandoff&&film&&!film.complete&&!workshopBridge&&!directWorkshop){chapter?.cancel();rigHandoff=false;delete canvas.dataset.rigHandoff;scene.attachPageFilm(film);}
- chapter?.setActive(Boolean(rigHandoff&&canvas.dataset.rigHandoff==='complete'&&active()),quiet);syncAdventureUI();workshopUI?.sync(workshopVisible());
+ const returning=startupReady&&turning&&index===5&&targetIndex===4&&chapter?.mode==='returning'&&!contents&&!playing;
+ chapter?.setActive(Boolean(rigHandoff&&canvas.dataset.rigHandoff==='complete'&&(active()||returning)),quiet);syncAdventureUI();workshopUI?.sync(workshopVisible());
  if(!scene||!preloadedVideo||index<2&&!directWorkshop||film)return;
  filmPromise??=import('./page-film/controller.js').then(({PageFilm})=>{film=new PageFilm(scene.renderer,()=>scene.dirty=true,filmState,preloadedVideo);scene.attachPageFilm(film);music.bind(film.video);if(filmTest){window.__peiryPageFilm=film;window.__peiryBook=scene;}film.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});return film;});
  await filmPromise;
@@ -185,7 +191,7 @@ function render(){
  ui.dataset.playing=String(playing);ui.dataset.page=page?.id||'cover';ui.classList.toggle('turning',turning);
  ui.innerHTML=`<header><a href="#cover" class="wordmark" aria-label="Peiry Tale"><img src="${import.meta.env.BASE_URL}assets/brand-logo.webp" alt="" width="48" height="48"><span class="wordmark-name">Peiry Tale<span>THE EVERYDAY FAIRYTALE</span></span></a><nav aria-label="${t.contents}"><button data-action="contents" aria-expanded="${contents}">${t.contents}</button><button data-action="language">${t.language}</button><button data-action="music" aria-label="${music.enabled?t.musicOff:t.musicOn}" aria-pressed="${music.enabled}"><svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H2v6h3l5 4Z"/><path class="music-waves" d="M14 8q4 4 0 8M17 5q7 7 0 14"/><path class="music-muted" d="m14 9 6 6m0-6-6 6"/></svg><span class="music-label">${music.enabled?t.musicOff:t.musicOn}</span></button></nav></header>
  ${index<0?`<section class="cover-ui" aria-label="Peiry Tale"><div class="fallback-cover" aria-hidden="true"></div></section><div class="book-rotation" tabindex="0" role="group" aria-label="${t.rotateBook}" aria-describedby="rotation-help"></div><span id="rotation-help" class="sr-only">${t.rotateHelp}</span>`:
- `<section class="spread" aria-label="${page.label}" aria-busy="${turning}" data-left="${page.left}" data-right="${page.right}">${page.id==='castle'?`<p class="sr-only">${pageFilmCopy[lang].description}</p>${!scene?`<img class="page-film-fallback" src="${import.meta.env.BASE_URL}assets/castle-page-fallback.webp" alt="" aria-hidden="true">`:""}`:''}<div class="fallback-leaf left-leaf ${page.left}" aria-hidden="true"></div><div class="right-leaf ${page.right}"><div class="page-copy" ${page.heading?'':'hidden'}><p class="printed-label eyebrow">${e(printed.label)}</p><h1 id="page-title" class="printed-heading ${page.id==='title-page'?'page-subtitle':''}" tabindex="-1">${printed.lines.map(line=>`<span class="printed-line">${e(line)}</span>`).join(' ')}</h1></div></div></section>
+ `<section class="spread" aria-label="${page.label}" aria-busy="${turning}" data-left="${page.left}" data-right="${page.right}">${page.id==='castle'?`<p class="sr-only">${pageFilmCopy[lang].description} ${castlePrologue[lang].lines.join(' ')}</p>${!scene?`<img class="page-film-fallback" src="${import.meta.env.BASE_URL}assets/castle-page-fallback.webp" alt="" aria-hidden="true">`:""}`:''}<div class="fallback-leaf left-leaf ${page.left}" aria-hidden="true"></div><div class="right-leaf ${page.right}"><div class="page-copy" ${page.heading?'':'hidden'}><p class="printed-label eyebrow">${e(printed.label)}</p><h1 id="page-title" class="printed-heading ${page.id==='title-page'?'page-subtitle':''}" tabindex="-1">${printed.lines.map(line=>`<span class="printed-line">${e(line)}</span>`).join(' ')}</h1></div></div></section>
  <div class="page-turn-zones"><button class="page-hit left-hit" data-action="previous" aria-label="${index===0?t.cover:t.previous}" ${turning?'disabled':''}></button><button class="page-hit right-hit" data-action="next" aria-label="${index===5?t.cover:t.next}" ${turning?'disabled':''}></button></div>
  `}
  ${contents?`<section class="contents" role="dialog" aria-modal="true" aria-labelledby="contents-title"><h2 id="contents-title">${t.contents}</h2><a href="#cover">${t.cover}</a>${t.chapters.map(p=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}>${p.label}</a>`).join('')}<button data-action="dismiss">${t.close} ×</button></section>`:''}`;
@@ -217,7 +223,7 @@ async function prepareWorkshopTarget(ticket){
  await prepareRig();if(ticket!==navigation)return;
  chapter.directRequested=true;chapter.emit();await chapter.prepare();if(ticket!==navigation)return;
  if(!chapter.workshop.loaded)throw Error(chapter.error||'Workshop unavailable');
- handoffIntent++;rig.capture(film.texture);chapter.adventure.cancel();scene.attachPageFilm(chapter);rigHandoff=true;canvas.dataset.rigHandoff='complete';
+ handoffIntent++;if(!rig.nativeSource)rig.capture(film.texture);chapter.adventure.cancel();scene.attachPageFilm(chapter);rigHandoff=true;canvas.dataset.rigHandoff='complete';
  // Remove the previous guide from the actual texture before any new leaf is
  // exposed, including the first frame of a returning workshop page turn.
  chapter.prepareDirectView();
@@ -226,7 +232,8 @@ async function go(next,{immediate=false,duration=sequence.leafTurn,fromDoor=fals
  if(next<-1||next>=copy[lang].chapters.length)return null;
  const ticket=++navigation;if(!fromDoor)workshopBridge=null;directWorkshop=next===5;
  await stop();if(ticket!==navigation)return null;
- if(index===5&&next!==5){chapter?.adventure.cancel();refreshChapter();}
+ if(index===5&&next===4)chapter?.beginReturn();
+ else if(index===5&&next!==5){chapter?.adventure.cancel();refreshChapter();}
  if(next===5&&!fromDoor){try{await prepareWorkshopTarget(ticket);}catch(error){if(chapter){chapter.error=error.message;chapter.directRequested=true;chapter.emit();}}if(ticket!==navigation)return null;}
  contents=false;
  if(next!==index)await move(next,{immediate,duration,ticket});else render();
@@ -269,7 +276,12 @@ app.addEventListener('click',async ev=>{
  if(b.classList.contains('page-hit')&&turning)return;
  if(action==='open'){intro();return;}
  if(action==='reading-view'){
-  readerOverview=!readerOverview;readingCenter=null;
+  if(!readerOverview){
+   // Reopen the same view of the selected garment after looking at the spread.
+   if(index===5&&scene&&chapter?.actor.state==='idle')readingCenter=scene.readingFrame.center;
+   else if(index!==5)readingCenter=null;
+  }
+  readerOverview=!readerOverview;
   if(scene)getReadingView(isPortraitBook(stage.clientWidth,stage.clientHeight));else positionFallback();
   return;
  }

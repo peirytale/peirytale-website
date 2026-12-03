@@ -9,9 +9,25 @@ export class WorkshopNavigation{
  constructor({radius=11}={}){this.radius=radius;this.step=room.cell;this.cols=Math.ceil(room.sourceSize[0]/this.step);this.rows=Math.ceil(room.sourceSize[1]/this.step);}
  walkable(p){return inside(p,room.floor)&&!room.obstacles.some(poly=>inside(p,poly)||poly.some((a,i)=>distance(p,a,poly[(i+1)%poly.length])<this.radius))&&room.floor.every((a,i)=>distance(p,a,room.floor[(i+1)%room.floor.length])>=this.radius);}
  point(key){return [(key%this.cols+.5)*this.step,(Math.floor(key/this.cols)+.5)*this.step];}
- nearest(p,visible=false){let best=null,d=Infinity;for(let y=0;y<this.rows;y++)for(let x=0;x<this.cols;x++){const key=y*this.cols+x,q=this.point(key),next=Math.hypot(q[0]-p[0],q[1]-p[1]);if(next<d&&this.walkable(q)&&(!visible||this.clear(p,q))){best=key;d=next;}}return best;}
+ nearest(p,visible=false){
+  // Test line of sight from the closest floor cells first. Scanning from the
+  // top left used to trace hundreds of long, progressively shorter paths.
+  if(!this.cells){
+   this.cells=[];
+   for(let key=0;key<this.cols*this.rows;key++){
+    const point=this.point(key);
+    if(this.walkable(point))this.cells.push({key,point});
+   }
+  }
+  const candidates=this.cells.map(cell=>({
+   ...cell,distance:(cell.point[0]-p[0])**2+(cell.point[1]-p[1])**2
+  }));
+  candidates.sort((a,b)=>a.distance-b.distance);
+  return candidates.find(cell=>!visible||this.clear(p,cell.point))?.key??null;
+ }
  clear(a,b){const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4);for(let i=0;i<=n;i++)if(!this.walkable([a[0]+(b[0]-a[0])*i/Math.max(1,n),a[1]+(b[1]-a[1])*i/Math.max(1,n)]))return false;return true;}
  route(from,to){
+  if(this.clear(from,to))return [[...from],[...to]];
   const start=this.nearest(from,this.walkable(from)),end=this.nearest(to,this.walkable(to));if(start==null||end==null)return null;
   const open=new Set([start]),cost=new Map([[start,0]]),previous=new Map(),closed=new Set();
   const metric=(a,b)=>{const p=sourceToFloor(this.point(a)),q=sourceToFloor(this.point(b));return Math.hypot((p[0]-q[0])*915,(p[1]-q[1])*450);};

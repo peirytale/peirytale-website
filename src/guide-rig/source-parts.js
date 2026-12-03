@@ -20,8 +20,29 @@ function paintedSole(part){
 export class GuideSourceParts{
  constructor(atlasImage,repairImage){this.atlasImage=atlasImage;this.repairImage=repairImage;this.views=new Map();}
  prepare(def){
-  const source=canvas(),c=source.getContext('2d');c.drawImage(this.atlasImage,0,def.row*256,256,256,0,0,256,256);
-  const pixels=c.getImageData(0,0,256,256),slice=test=>{const out=canvas(),ctx=out.getContext('2d'),data=new ImageData(new Uint8ClampedArray(pixels.data),256,256);for(let y=0;y<256;y++)for(let x=0;x<256;x++)if(!test(x,y))data.data[(y*256+x)*4+3]=0;ctx.putImageData(data,0,0);return trim(out);};
+  const source=canvas(),c=source.getContext('2d',{willReadFrequently:true});c.drawImage(this.atlasImage,0,def.row*256,256,256,0,0,256,256);
+  const pixels=c.getImageData(0,0,256,256);
+  // Bound slices directly in the source pixels. Reading each whole canvas
+  // back from the GPU to find its transparent margins stalls the next frame.
+  const opaque=[];
+  for(let i=0;i<256*256;i++)if(pixels.data[i*4+3])opaque.push(i);
+  const slice=test=>{
+   const data=new ImageData(256,256);
+   let left=256,top=256,right=0,bottom=0;
+   for(const i of opaque){
+    const x=i%256,y=i>>8;
+    if(!test(x,y))continue;
+    const offset=i*4;
+    for(let k=0;k<4;k++)data.data[offset+k]=pixels.data[offset+k];
+    left=Math.min(left,x);top=Math.min(top,y);
+    right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);
+   }
+   if(!right)return {image:canvas(1,1),x:0,y:0};
+   left=Math.max(0,left-1);top=Math.max(0,top-1);
+   const image=canvas(Math.min(256,right+1)-left,Math.min(256,bottom+1)-top);
+   image.getContext('2d').putImageData(data,-left,-top);
+   return {image,x:left,y:top};
+  };
   const mask=(points,padding=0)=>{const out=canvas(),ctx=out.getContext('2d');polygon(ctx,points);ctx.fill();if(padding){ctx.lineJoin='round';ctx.lineWidth=padding*2;ctx.stroke();}const data=ctx.getImageData(0,0,256,256).data;return (x,y)=>data[(y*256+x)*4+3]>=128;};
   const inHead=mask(def.head),lowerMask=mask(def.lowerBody),inLowerBody=(x,y)=>y>=def.hem+2||lowerMask(x,y),armMasks=def.arms.map(d=>mask(d.mask,1));
   const plate=canvas(),plateContext=plate.getContext('2d');if(this.repairImage){if(this.repairImage.height===2048)plateContext.drawImage(this.repairImage,0,def.row*256,256,256,0,0,256,256);else plateContext.drawImage(this.repairImage,...def.patch);}

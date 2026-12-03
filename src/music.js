@@ -68,7 +68,6 @@ export class Music{
   if(!this.enabled||!this.running||!video||video.paused||video.ended||document.hidden||context?.state!=='running'){this.stopPencil(document.hidden);this.syncTheme();this.suspendWhenIdle();return;}
   if(!this.buffer){this.loadPencil().catch(()=>{});this.syncTheme();return;}
   // Map media progress to elapsed drawing time while keeping the recording at 1x.
-  // The first half of the original sound accompanies the 2x movie; no resampling.
   const rate=video.playbackRate||1,time=video.currentTime/rate,remaining=(video.duration-video.currentTime)/rate;
   if(time>=this.buffer.duration||remaining<=.005){this.stopPencil();this.syncTheme();return;}
   if(this.source&&Math.abs(this.offset+(context.currentTime-this.started)-time)<audioSettings.pencil.drift){this.syncTheme();return;}

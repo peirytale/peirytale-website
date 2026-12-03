@@ -17,7 +17,7 @@ export class WorkshopActor{
   this.state='hidden';this.wearDress=false;this.change=null;this.row=6;this.angle=-Math.PI/2;this.frame=0;this.nextFrame=0;this.poseMix=0;
   this.elapsed=0;this.target=null;this.quiet=false;this.manual=false;this.disposed=false;this.carryPhase=null;this.carryWeight=null;this.gaitPhase=0;this.gaitWeight=0;this.guide=guide;
   // Own GPU views while sharing the existing, already downloaded CPU atlases.
-  this.atlas=atlas.clone();this.flow=flow.clone();this.silhouette=makeSilhouette(atlas);
+  this.atlas=atlas.clone();this.flow=flow.clone();this.silhouette=null;
   // Clamp each sampled cell and keep its native outline; mipmaps otherwise
   // average transparent gutters into small guide silhouettes.
   this.atlas.generateMipmaps=false;this.atlas.minFilter=THREE.LinearFilter;this.atlas.needsUpdate=true;
@@ -96,7 +96,12 @@ export class WorkshopActor{
  }
  startRequest(){
   const request=this.request;if(!request||request.signal?.aborted)return;
-  const route=this.workshop.navigation.route(this.position,request.plan.approach);
+  // A queued click can outlive the entrance or a previous movement. Reuse the
+  // collision-checked route only while both endpoints still match.
+  const planned=request.plan.route;
+  const samePoint=(a,b)=>a?.[0]===b[0]&&a?.[1]===b[1];
+  const route=samePoint(planned?.[0],this.position)&&samePoint(planned?.at(-1),request.plan.approach)
+   ? planned : this.workshop.navigation.route(this.position,request.plan.approach);
   if(!route){this.request=null;request.signal?.removeEventListener('abort',request.abort);request.reject(Error('No walkable approach'));return;}
   request.plan.route=route;request.plan.floorRoute=route.map(p=>this.workshop.floorPoint(p));
   request.plan.directions=route.slice(1).map((p,i)=>this.workshop.navigation.direction(route[i],p));
@@ -114,7 +119,7 @@ export class WorkshopActor{
   }
   return motion.length>.01?facing(motion.route.at(-2),last):this.row;
  }
- planGait(motion,phase,startWeight){const amplitude=motion.entry?1:Math.max(.25,Math.min(1,motion.length/motion.duration/config.speed));motion.gait={phase,startWeight,amplitude};
+ planGait(motion,phase,startWeight){const amplitude=motion.entry?1:Math.max(.25,Math.min(1,motion.length/(motion.duration*motion.movementRate*config.speed)));motion.gait={phase,startWeight,amplitude};
   // Route translation reaches the destination first. The last planted step
   // releases the arms and shoulders on the same meshes before interaction.
   motion.travelDuration=motion.duration;
@@ -124,7 +129,11 @@ export class WorkshopActor{
   const endHeading=Math.atan2(last[1]-prev[1],last[0]-prev[0]);
   const delta=motion.arrivalRow*Math.PI/4-endHeading;
   motion.arrivalTurn=Math.atan2(Math.sin(delta),Math.cos(delta));
-  motion.gaitPlan=gaitTravel(motion.route,row=>this.guide.strideScale(row)*config.running.strideMultiplier,amplitude);return motion;}
+  // Cover the extra distance per cycle in both the pose and the contact calculation.
+  motion.stride=config.running.strideMultiplier*motion.movementRate;
+  motion.gaitPlan=gaitTravel(motion.route,row=>this.guide.strideScale(row)*motion.stride,amplitude);
+  return motion;
+ }
  completeMotion(){
   if(!this.motion)return;
   const motion=this.motion,entry=motion.entry;this.elapsed=motion.duration;this.position=motion.route.at(-1).slice(0,2);if(motion.gaitPlan)this.gaitPhase=travelPhase(motion.gaitPlan,motion.route.length-1,1,motion.gait.phase);this.lastMotion=motion;this.motion=null;this.carryPhase=null;this.carryWeight=null;
@@ -161,12 +170,14 @@ export class WorkshopActor{
     this.angle+=Math.max(-limit,Math.min(limit,delta));
    }
    this.row=((Math.round(this.angle/(Math.PI/4))%8)+8)%8;
-   phase=travelPhase(this.motion.gaitPlan,sample.index,sample.t,this.motion.gait.phase);const g=this.motion.gait,landing=config.running.followThrough+Math.min(.13,this.motion.travelDuration*.24),start=g.startWeight+(g.amplitude-g.startWeight)*smooth(this.elapsed/.1);weight=start*(1-smooth((this.elapsed-this.motion.duration+landing)/landing));const gait=gaitPose(phase);lift=Math.min(gait.left.foot.height,gait.right.foot.height)*height/230*.2*weight;lean=Math.cos(this.angle)*config.running.lean*weight;
+   phase=travelPhase(this.motion.gaitPlan,sample.index,sample.t,this.motion.gait.phase);const g=this.motion.gait,landing=config.running.followThrough+Math.min(.13,this.motion.travelDuration*.24),start=g.startWeight+(g.amplitude-g.startWeight)*smooth(this.elapsed/.1);weight=start*(1-smooth((this.elapsed-this.motion.duration+landing)/landing));const gait=gaitPose(phase);lift=Math.min(gait.left.foot.height,gait.right.foot.height)*height/230*.2*weight;
+   // Longer strides magnify vertical sole drift when the whole sprite leans.
+   lean=Math.cos(this.angle)*config.running.lean*weight/this.motion.movementRate;
   }
   const active=weight>1e-4;this.height=height;this.gaitPhase=this.phase=phase;this.gaitWeight=weight;const cell=phase*12;this.frame=active?1+Math.floor(cell):0;this.nextFrame=active?1+(Math.floor(cell)+1)%12:0;this.poseMix=active?cell-Math.floor(cell):0;
   if(this.group.visible){
    const dress=this.wearDress?this.workshop.dressAtlas.image:null;
-   this.guide.drawArticulated(this.row,phase,weight,config.running.strideMultiplier,dress);
+   this.guide.drawArticulated(this.row,phase,weight,this.motion?.stride??config.running.strideMultiplier,dress);
    this.material.uniforms.cell.value.set(0,this.row);
    this.material.uniforms.useGuide.value=true;
    this.material.uniforms.useFlow.value=false;
@@ -184,13 +195,15 @@ export class WorkshopActor{
   this.shadowMaterial.uniforms.opacity.value=.19*(1-clamp(lift/(height*.05))*.45)*clamp((config.clip[3]-this.position[1])/(height*.13));
   this.workshop.dirty=true;
  }
- setSourcePose(row,pose){const u=this.material.uniforms;u.useGuide.value=false;u.cell.value.set(pose.from,row);u.nextCell.value.set(pose.to,row);u.flowCell.value.set(pose.index,row);u.poseMix.value=pose.mix;u.useFlow.value=pose.from!==pose.to&&pose.mix>0;u.feet.value.fromArray(footPoints[row][pose.from].flat().map(n=>n/256));u.nextFeet.value.fromArray(footPoints[row][pose.to].flat().map(n=>n/256));}
+ setSourcePose(row,pose){const u=this.material.uniforms;
+  if(pose.from!==pose.to){this.silhouette??=makeSilhouette(this.atlas);u.silhouette.value=this.silhouette;}
+  u.useGuide.value=false;u.cell.value.set(pose.from,row);u.nextCell.value.set(pose.to,row);u.flowCell.value.set(pose.index,row);u.poseMix.value=pose.mix;u.useFlow.value=pose.from!==pose.to&&pose.mix>0;u.feet.value.fromArray(footPoints[row][pose.from].flat().map(n=>n/256));u.nextFeet.value.fromArray(footPoints[row][pose.to].flat().map(n=>n/256));}
  // Review-only deterministic clock; live pointer/keyboard actions use moveTo.
  seek(seconds){if(!this.motion)return false;this.manual=true;this.elapsed=Math.max(0,Math.min(this.motion.duration,seconds));if(this.elapsed>=this.motion.duration)this.completeMotion();else this.updateFrame(0,true);this.workshop.draw();return true;}
  resume(){this.manual=false;}
  cancelRequest(){if(this.request)this.request.abort();}
  stop(){this.cancelRequest();this.change=null;this.updateOutfitLight(0);this.motion=null;this.carryPhase=null;this.carryWeight=null;this.manual=false;this.group.visible=false;this.target=null;this.setState('hidden');this.workshop.dirty=true;}
- releaseGPU(){if(!this.workshop.renderer.getContext().isContextLost())return;this.atlas.dispose();this.flow.dispose();this.silhouette.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}
- restore(){this.atlas.needsUpdate=true;this.flow.needsUpdate=true;this.silhouette.needsUpdate=true;this.updateFrame();}
- dispose(){if(this.disposed)return;this.stop();this.disposed=true;this.detach();this.atlas.dispose();this.flow.dispose();this.silhouette.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}
+ releaseGPU(){if(!this.workshop.renderer.getContext().isContextLost())return;this.atlas.dispose();this.flow.dispose();this.silhouette?.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}
+ restore(){this.atlas.needsUpdate=true;this.flow.needsUpdate=true;if(this.silhouette)this.silhouette.needsUpdate=true;this.updateFrame();}
+ dispose(){if(this.disposed)return;this.stop();this.disposed=true;this.detach();this.atlas.dispose();this.flow.dispose();this.silhouette?.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}
 }
