@@ -11,7 +11,7 @@ export class PageFilm{
   this.sources=['film.mp4','film.webm'];this.sourceIndex=preloaded?this.sources.indexOf(preloaded.name.replace('castle-page-','')):this.video.canPlayType('video/mp4; codecs="avc1.64001f"')?0:1;this.sourceAssigned=false;
   this.target=new THREE.WebGLRenderTarget(960,672,{depthBuffer:false,stencilBuffer:false,generateMipmaps:false});this.target.texture.colorSpace=THREE.NoColorSpace;
   this.copyScene=new THREE.Scene();this.camera=new THREE.Camera();this.geometry=new THREE.PlaneGeometry(2,2);this.material=new THREE.ShaderMaterial({uniforms:{frame:{value:null},ornament:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D frame,ornament;varying vec2 vUv;void main(){vec3 fixedInk=texture2D(ornament,vec2(vUv.x*.5,vUv.y)).rgb;float allowed=texture2D(ornament,vec2(.5+vUv.x*.5,vUv.y)).r;vec3 ink=fixedInk+(texture2D(frame,vUv).rgb-vec3(128./255.))*allowed;gl_FragColor=vec4(clamp(ink,0.,1.),1.);}',depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false});this.copyScene.add(new THREE.Mesh(this.geometry,this.material));
-  this.neutral=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1);this.neutral.needsUpdate=true;this.material.uniforms.ornament.value=this.neutral;this.copy(this.neutral);
+  this.neutral=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1);this.neutral.needsUpdate=true;this.material.uniforms.ornament.value=this.neutral;
   this.makeVideoTexture();
   const listen=(target,event,fn)=>target.addEventListener(event,fn,{signal:this.abort.signal});
   listen(this.video,'ended',()=>{if(this.video.ended||this.hasDecodedEnd())this.finishPlayback();});
@@ -29,9 +29,17 @@ export class PageFilm{
   listen(document,'visibilitychange',()=>this.sync());
   const retry=()=>{if(this.state==='waiting'&&this.policyBlocked){this.policyBlocked=false;this.resetProgress();this.sync();}};listen(document,'pointerdown',retry);listen(document,'keydown',retry);
   const request=()=>{this.frameRequest=this.video.requestVideoFrameCallback((_now,metadata)=>{if(this.disposed)return;this.lastPresentedTime=metadata.mediaTime;this.deliveredFrames++;this.pendingFrame=true;this.onFrame();request();});};if(this.video.requestVideoFrameCallback)request();
+ }
+ // Direct workshop entry needs the shared controller but no castle artwork.
+ get ready(){
+  this.loading??=this.loadArtwork().catch(error=>{
+   this.loading=null;this.state='unavailable';this.emit();throw error;
+  });
+  return this.loading;
+ }
+ loadArtwork(){
   const load=async name=>{const t=await new THREE.TextureLoader().loadAsync(asset(name));t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;return t;};
-  this.ready=Promise.all([load('blank.webp'),load('final.webp'),load('border.webp')]).then(([blank,final,border])=>{if(this.disposed){blank.dispose();final.dispose();border.dispose();return;}this.blank=blank;this.final=final;this.border=border;this.material.uniforms.ornament.value=border;this.copy(this.quiet||this.complete?final:blank);if(this.state==='loading')this.state=this.complete?(this.finalState||'finished'):'ready';this.sync();this.emit();});
-  this.ready.catch(()=>{this.state='unavailable';this.emit();});
+  return Promise.all([load('blank.webp'),load('final.webp'),load('border.webp')]).then(([blank,final,border])=>{if(this.disposed){blank.dispose();final.dispose();border.dispose();return;}this.blank=blank;this.final=final;this.border=border;this.material.uniforms.ornament.value=border;this.copy(this.quiet||this.complete?final:blank);if(this.state==='loading'||this.state==='unavailable')this.state=this.complete?(this.finalState||'finished'):'ready';this.sync();this.emit();});
  }
  get texture(){return this.target.texture;}
  emit(){this.onState({state:this.state,time:this.video.currentTime,duration:this.video.duration,active:this.active,frames:this.frames,source:this.sources[this.sourceIndex],generation:this.generation,recoveries:this.recoveries,presentedTime:this.lastPresentedTime??-1});}
@@ -103,7 +111,7 @@ export class PageFilm{
  }
  alternateSource(resume=this.video.currentTime){
   if(this.disposed||this.complete)return;
-  if(this.sourceIndex===0){this.sourceIndex=1;this.reloads=0;this.assignSource(resume);this.sync();this.emit();}else this.showFinal('fallback');
+  if(!this.triedAlternate){this.triedAlternate=true;this.sourceIndex=1-this.sourceIndex;this.reloads=0;this.assignSource(resume);this.sync();this.emit();}else this.showFinal('fallback');
  }
 
  restore(){if(this.complete&&this.final)this.copy(this.final);else if(this.video.readyState>=2){this.videoTexture.needsUpdate=true;this.copy(this.videoTexture);}else if(this.blank)this.copy(this.blank);}

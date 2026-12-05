@@ -16,8 +16,14 @@ export class CastleRig{
   this.regions=config.parts.map(part=>{const pad=part.kind==='flag'?config.flagPadding+2:12,xs=part.polygon.map(p=>p[0]*w/config.size[0]),ys=part.polygon.map(p=>p[1]*h/config.size[1]),x=Math.max(0,Math.floor(Math.min(...xs))-pad),top=Math.max(0,Math.floor(Math.min(...ys))-pad),right=Math.min(w,Math.ceil(Math.max(...xs))+pad+1),bottom=Math.min(h,Math.ceil(Math.max(...ys))+pad+1);return new THREE.Vector4(x,h-bottom,right-x,bottom-top);});
   const spill=config.doorLight.spill.rect;this.regions.push(new THREE.Vector4(spill[0]-2,h-spill[3]-2,spill[2]-spill[0]+5,spill[3]-spill[1]+5));
   this.quad=new THREE.PlaneGeometry(2,2);
+ }
+ get ready(){
+  this.loading??=this.loadArtwork().catch(error=>{this.loading=null;throw error;});
+  return this.loading;
+ }
+ loadArtwork(){
   const data=new THREE.TextureLoader();
-  this.ready=Promise.all(['source','repair','masks','footprint'].map(async name=>{const t=await data.loadAsync(asset(name));t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;return t;})).then(textures=>{
+  return Promise.all(['source','repair','masks','footprint'].map(async name=>{const t=await data.loadAsync(asset(name));t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;return t;})).then(textures=>{
    if(this.disposed){textures.forEach(t=>t.dispose());return;}
    [this.base,this.repair,this.masks,this.footprint]=textures;
    this.backMaterial=new THREE.ShaderMaterial({uniforms:{image:{value:this.repair},masks:{value:this.masks},pageSize:{value:new THREE.Vector2(...config.size)},lightCenter:{value:new THREE.Vector2(...config.doorLight.center)},lightSpread:{value:new THREE.Vector2(...config.doorLight.spread)},lightColor:{value:new THREE.Vector3(...config.doorLight.color.map(c=>c/255))},glow:{value:0},rightGlow:{value:0}},vertexShader:quadVertex,fragmentShader:recessFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.quad,this.backMaterial));
@@ -26,11 +32,15 @@ export class CastleRig{
   });
  }
  // Capture the exact final decoded/composited frame. No re-encoding or endpoint swap.
- capture(texture){
+ async capture(texture){
+  const generation=this.captureGeneration=(this.captureGeneration||0)+1;
   const r=this.renderer,target=r.getRenderTarget(),auto=r.autoClear;
   const material=new THREE.ShaderMaterial({uniforms:{image:{value:texture}},vertexShader:quadVertex,fragmentShader:copyFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});const scene=new THREE.Scene();scene.add(new THREE.Mesh(this.quad,material));
   try{r.autoClear=true;r.setRenderTarget(this.baseTarget);r.render(scene,this.camera);}finally{r.setRenderTarget(target);r.autoClear=auto;material.dispose();}
-  const [w,h]=config.sourceSize,bytes=new Uint8Array(w*h*4);r.readRenderTargetPixels(this.baseTarget,0,0,w,h,bytes);
+  const [w,h]=config.sourceSize,bytes=new Uint8Array(w*h*4);
+  // Keep the CPU copy for context restoration without fencing the final sparkle.
+  await r.readRenderTargetPixelsAsync(this.baseTarget,0,0,w,h,bytes);
+  if(this.disposed||generation!==this.captureGeneration)return;
   this.nativeSource?.dispose();this.nativeSource=new THREE.DataTexture(bytes,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);this.nativeSource.colorSpace=THREE.NoColorSpace;this.nativeSource.minFilter=this.nativeSource.magFilter=THREE.LinearFilter;this.nativeSource.generateMipmaps=false;this.nativeSource.needsUpdate=true;this.finalMaterial.uniforms.base.value=this.nativeSource;
   this.parts.forEach(m=>m.material.uniforms.source.value=this.nativeSource);this.sides.forEach(m=>m.material.uniforms.source.value=this.nativeSource);this.captureRest();this.needsBase=true;this.stop();
  }

@@ -30,14 +30,12 @@ export class WorkshopScene{
   this.nodes=new Map();this.materials=[];this.textures=[];this.visuals=new Map();this.navigation=new WorkshopNavigation();this.actors=new THREE.Group();this.actors.name='workshop-dynamic-actors';this.actorScene=new THREE.Scene();this.actorScene.add(this.composite,this.actors);this.dirty=true;this.selected=null;this.ready=null;this.disposed=false;
  }
  get texture(){return this.target.texture;}
- async prepare(prepareGuide){
+ async prepare(){
   if(this.ready)return this.ready;
   this.ready=Promise.allSettled(room.assets.map(async name=>{const blob=await this.loader.load(name),url=URL.createObjectURL(blob);try{const t=await new THREE.TextureLoader().loadAsync(url);t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());return t;}finally{URL.revokeObjectURL(url);}})).then(async results=>{
    const textures=results.filter(r=>r.status==='fulfilled').map(r=>r.value),failed=results.find(r=>r.status==='rejected');if(this.disposed||failed){textures.forEach(t=>t.dispose());if(failed)throw failed.reason;return;}
    const [source,background,dressAtlas]=textures;this.textures=textures;
    dressAtlas.generateMipmaps=false;dressAtlas.minFilter=THREE.LinearFilter;
-   await prepareGuide?.(dressAtlas.image);
-   if(this.disposed)return;
    this.dressAtlas=dressAtlas;
    this.source=source;this.background=background;this.build();this.loaded=true;this.prepareBaseline();this.draw();
   }).catch(e=>{this.textures.forEach(t=>t.dispose());this.textures=[];this.ready=null;throw e;});return this.ready;

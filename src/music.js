@@ -2,7 +2,7 @@ import {audioSettings} from './content/audio.js';
 const asset=name=>`${import.meta.env.BASE_URL}assets/${name}`;
 function softenEdges(buffer){const n=Math.min(Math.round(buffer.sampleRate*audioSettings.theme.edgeFade),Math.floor(buffer.length/2));for(let channel=0;channel<buffer.numberOfChannels;channel++){const samples=buffer.getChannelData(channel);for(let i=0;i<n;i++){const gain=Math.sin(i/Math.max(1,n-1)*Math.PI/2)**2;samples[i]*=gain;samples[samples.length-1-i]*=gain;}}}
 // One gesture-unlocked graph owns both the theme and short pencil recording.
-// Prepare the full theme and drawing audio before entering the book.
+// The theme is shared by every entry. Drawing audio is scheduled separately.
 // Retain the buffers and create fresh sources on resume.
 export class Music{
  constructor(onChange=()=>{}){
@@ -18,7 +18,7 @@ export class Music{
   const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return false;
   if(!this.context){this.context=new Context({sampleRate:48000});this.context.addEventListener('statechange',()=>{this.sync();this.emit();},{signal:this.abort.signal});}return true;
  }
- async prepare(){if(!this.prepareContext())return;await this.loadTheme();await this.loadPencil();}
+ async prepare(){if(!this.prepareContext())return;await this.loadTheme();}
  setEnabled(enabled){
   this.enabled=enabled;
   if(enabled&&this.prepareContext())this.context.resume().then(()=>{this.sync();this.emit();}).catch(()=>this.emit());

@@ -1,3 +1,5 @@
+import {idle} from '../idle.js';
+import {warmParts} from './warm-parts.js';
 import {prepareTeacupParts} from './teacup-parts.js';
 import {Texture,LinearFilter} from 'three';
 import {landingFragment} from './landing.js';
@@ -27,15 +29,16 @@ export class RunningGuideRig extends GuideRig{
    this.landingAtlas.minFilter=this.landingAtlas.magFilter=LinearFilter;
    this.landingAtlas.needsUpdate=true;
   }}
+ prepareSources(){
+  return this.preparedSources??=warmParts(this.parts);
+ }
  async prepareDirections(dressImage){
+  await this.prepareSources();
   // Build one direction per idle turn while the workshop opens. Drawing here
   // would overwrite the live castle guide's shared render target.
-  for(let row=0;row<8;row++){
+  for(const row of [6,5,7,4,0,3,1,2]){
    if(this.runViews.get(row)?.dress)continue;
-   await new Promise(resolve=>{
-    if(typeof requestIdleCallback==='function')requestIdleCallback(resolve,{timeout:80});
-    else setTimeout(resolve,0);
-   });
+   await idle();
    if(this.disposed)return;
    const view=this.runViews.get(row)||this.prepareRun(row);
    if(!view.dress){

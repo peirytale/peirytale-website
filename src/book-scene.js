@@ -41,16 +41,21 @@ export class BookScene{
   this.edgeMaterial.customProgramCacheKey=()=> 'paper-signatures-v2';
   this.blocks=[-1,1].map(side=>{
    const top=this.paperMaterial(black),back=this.paperMaterial(blank,true);
-   const geometry=createLeafGeometry({thickness:side<0?.008:.36,block:side>0});updateLeafGeometry(geometry,0,side);
+   // Both stacks are extruded along Y. Only the hint sheet curls diagonally.
+   const geometry=createLeafGeometry({rows:1,thickness:side<0?.008:.36,block:side>0});updateLeafGeometry(geometry,0,side);
    const mesh=new THREE.Mesh(geometry,[top,back,this.edgeMaterial]);mesh.castShadow=true;mesh.receiveShadow=true;this.book.add(mesh);return mesh;
   });
   // A narrow, continuous lining remains recessed under the finite-thickness
   // hinge. No top-facing strip bridges or obscures the printed surfaces.
   this.blocks[0].material[1].map=black;this.spine=createSpineBacking();this.book.add(this.spine);
+  // A normal turn is cylindrical along the height. Keep the dense grid only
+  // while the diagonal corner is actually bent, including its handoff.
+  this.curlGeometry=createLeafGeometry({rows:80});
   this.sheets=Array.from({length:6},(_,i)=>{
    const material=[this.paperMaterial(blank),this.paperMaterial(blank,true),new THREE.MeshStandardMaterial({color:0xe9e1d1,roughness:1})];
-   const mesh=new THREE.Mesh(createLeafGeometry({rows:i===0?80:20}),material);mesh.visible=false;mesh.castShadow=true;mesh.receiveShadow=true;this.book.add(mesh);return mesh;
+   const mesh=new THREE.Mesh(createLeafGeometry({rows:1}),material);mesh.visible=false;mesh.castShadow=true;mesh.receiveShadow=true;this.book.add(mesh);return mesh;
   });
+  this.turnGeometry=this.sheets[0].geometry;
   const markCanvas=document.createElement('canvas');markCanvas.width=1024;markCanvas.height=256;const ctx=markCanvas.getContext('2d');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font='700 150px Georgia';ctx.fillText('Peiry Tale',512,128,860);const mark=new THREE.CanvasTexture(markCanvas);mark.colorSpace=THREE.SRGBColorSpace;
   this.ribbon=createBookMarker(mark);this.book.add(this.ribbon);
   this.canvas.dataset.binding='loaded';this.canvas.dataset.bindingGeometry='continuous-cloth';
@@ -187,15 +192,15 @@ export class BookScene{
   this.framing=!instant&&(changing||Boolean(this.readingZoom));
   if(changing){this.readingFrame=next;if(!resize)this.applyReadingFrame();}
  }
- pose(p){
+ pose(p,stackOnly=false){
   this.filmCompositor?.invalidate();this.renderer.shadowMap.needsUpdate=true;this.progress=p;const thickness=leftStackThickness(this.leftStack),rootLift=rightSurfaceZ(p,this.leftStack)-PAPER_SURFACE_Z;
   this.blocks[0].geometry.userData.thickness=thickness;updateLeafGeometry(this.blocks[0].geometry,0,-1);conformCoverEndpaper(this.blocks[0].geometry,p,{thickness});this.blocks[0].position.set(0,0,0);this.blocks[0].rotation.set(0,0,0);
   this.clothCase.update(p,this.leftStack);this.clothCase.setReadingLeaf(false);
-  this.blocks[1].position.set(paperHingeX(p),0,0);Object.assign(this.blocks[1].geometry.userData,{boundToRear:true,rearProgress:p});updateLeafGeometry(this.blocks[1].geometry,0,1,rootLift);
+  if(!stackOnly||p!==1){this.blocks[1].position.set(paperHingeX(p),0,0);Object.assign(this.blocks[1].geometry.userData,{boundToRear:true,rearProgress:p});updateLeafGeometry(this.blocks[1].geometry,0,1,rootLift);}
   updateSpineBacking(this.spine,p,{amount:this.leftStack});
-  this.contactShadow.scale.x=.5+.5*p;this.dirty=true;this.canvas.dataset.openingProgress=p.toFixed(4);this.canvas.dataset.leftStack=this.leftStack.toFixed(4);this.canvas.dataset.leftThickness=thickness.toFixed(4);this.fit();
+  this.contactShadow.scale.x=.5+.5*p;this.dirty=true;this.canvas.dataset.openingProgress=p.toFixed(4);this.canvas.dataset.leftStack=this.leftStack.toFixed(4);this.canvas.dataset.leftThickness=thickness.toFixed(4);if(!stackOnly)this.fit();
  }
- setStack(amount){if(Math.abs(this.leftStack-amount)<1e-6)return;this.leftStack=amount;this.pose(this.progress);}
+ setStack(amount){if(Math.abs(this.leftStack-amount)<1e-6)return;this.leftStack=amount;this.pose(this.progress,true);}
  setSpread(page,index=0,lang='zh-TW'){
   const hintEnabled=Boolean(this.hint);if(hintEnabled)this.setPageHint(false);
   this.filmCompositor?.invalidate();this.page=page;this.chapter=index;this.lang=lang;this.setStack(pageStackAmount(page));this.blocks[0].material[1].map=this.texture(page.left);this.blocks[0].material[1].needsUpdate=true;this.blocks[0].material[2]=page.left==='black'?this.blackEdgeMaterial:this.edgeMaterial;
@@ -213,7 +218,7 @@ export class BookScene{
   }
   this.pendingCurl=null;this.hint={elapsed:0,started:null};this.hintStrength=0;this.canvas.dataset.pageHint='waiting';this.canvas.dataset.curlStrength='0.0000';
   const sheet=this.sheets[0];sheet.material[0].map=this.texture(this.page.right,this.page,this.lang);sheet.material[1].map=this.texture('white');sheet.material[0].needsUpdate=sheet.material[1].needsUpdate=true;this.setFilmLayer(sheet.material[0],this.page.id,1);this.setFilmLayer(sheet.material[1],null,-1,true);
-  updateLeafGeometry(sheet.geometry,0,1,.009);sheet.visible=false;this.dirty=true;
+  sheet.geometry=this.curlGeometry;updateLeafGeometry(sheet.geometry,0,1,.009);sheet.visible=false;this.dirty=true;
  }
  updatePageHint(dt){
   const hint=this.hint;if(!hint||hint.started===null||this.animation||this.paused||document.hidden)return;
@@ -269,10 +274,11 @@ export class BookScene{
   this.blocks[forward?1:0].material[0].map=this.texture(forward?next.right:next.left,forward?next:null,lang);
   this.blocks[forward?1:0].material[0].needsUpdate=true;this.setFilmLayer(this.blocks[forward?1:0].material[0],next.id,forward?1:-1);
   sheet.visible=true;this.setMotion('turning');
-  await this.animate(duration,p=>{this.setStack(THREE.MathUtils.lerp(startStack,endStack,p));const turnCurl=curl*(1-smooth(Math.min(1,p/.2)));updateLeafGeometry(sheet.geometry,forward?p:1-p,1,.009,turnCurl);this.canvas.dataset.turnCurlStrength=turnCurl.toFixed(4);this.canvas.dataset.turnProgress=p.toFixed(4);});
+  await this.animate(duration,p=>{this.setStack(THREE.MathUtils.lerp(startStack,endStack,p));const turnCurl=curl*(1-smooth(Math.min(1,p/.2)));sheet.geometry=turnCurl>0?this.curlGeometry:this.turnGeometry;updateLeafGeometry(sheet.geometry,forward?p:1-p,1,.009,turnCurl);this.canvas.dataset.turnCurlStrength=turnCurl.toFixed(4);this.canvas.dataset.turnProgress=p.toFixed(4);});
   this.setSpread(next,index,lang);sheet.visible=false;this.setMotion('open');this.dirty=true;
  }
  async riffle(next,index,lang,duration=2000){
+  this.sheets[0].geometry=this.turnGeometry;
   const white=this.texture('white');this.setMotion('riffling');
   for(const sheet of this.sheets){sheet.material[0].map=white;sheet.material[1].map=white;sheet.material[0].needsUpdate=sheet.material[1].needsUpdate=true;this.setFilmLayer(sheet.material[0],null,1);this.setFilmLayer(sheet.material[1],null,-1,true);}
   const leafTime=.78,step=(2-leafTime)/5;

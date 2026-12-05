@@ -1,7 +1,7 @@
 import {gaitConfig} from './gait.js';
 import {authoredViews} from './views.js';
 import {paintedContact} from './painted-motion.js';
-const canvas=(width=256,height=256)=>Object.assign(document.createElement('canvas'),{width,height});
+const canvas=(width=256,height=256)=>typeof document==='undefined'?new OffscreenCanvas(width,height):Object.assign(document.createElement('canvas'),{width,height});
 const polygon=(c,points)=>{c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();};
 function trim(image){
  const c=image.getContext('2d'),data=c.getImageData(0,0,256,256).data;let left=256,top=256,right=0,bottom=0;

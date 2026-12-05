@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {idle} from '../idle.js';
 import {room} from './layout.js';
 import {WorkshopScene} from './scene.js';
 import {WorkshopActor} from './actor.js';
@@ -10,6 +11,25 @@ export class WorkshopChapter{
   this.workshop=new WorkshopScene(adventure.renderer,loader,onFrame);this.target=adventure.target.clone();this.target.depthBuffer=false;
   this.actor=new WorkshopActor(this.workshop,adventure.atlas,adventure.flow,()=>this.emit(),adventure.guide);
   this.geometry=new THREE.PlaneGeometry(2,2);this.scene=new THREE.Scene();this.camera=new THREE.Camera();this.material=new THREE.ShaderMaterial({uniforms:{gold:{value:adventure.texture},room:{value:this.workshop.texture},reveal:{value:0}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D gold,room;uniform float reveal;varying vec2 p;void main(){float t=reveal*reveal*(3.-2.*reveal);gl_FragColor=vec4(mix(texture2D(gold,p).rgb,texture2D(room,p).rgb,t),1.);}',depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.geometry,this.material));
+ }
+ async warmTransitions(){
+  const a=this.adventure,r=a.renderer;
+  // Compile the doorway, reveal, shadow and outfit programs before their first
+  // visible frames. Submit one program group per idle turn without polling
+  // the driver for link completion during a subsequent animation.
+  r.compile(a.scene,a.camera);
+  await idle();
+  if(this.disposed)return;
+  r.compile(this.scene,this.camera);
+  await idle();
+  if(this.disposed)return;
+  r.compile(this.workshop.actorScene,this.workshop.camera);
+  await idle();
+  if(this.disposed)return;
+  // The two scenes share this target. Never replace a visible character.
+  if(this.mode==='castle'&&a.state==='idle'&&this.actor.state==='hidden'){
+   a.guide.drawArticulated(6,0,1);
+  }
  }
  get texture(){return ['workshop','prepared','returning'].includes(this.mode)?this.workshop.texture:this.mode==='revealing'?this.target.texture:this.adventure.texture;}
  prepare(){
@@ -23,7 +43,12 @@ export class WorkshopChapter{
  }
  async prepareWorkshop(){
   try{
-   await this.workshop.prepare(image=>this.actor.guide.prepareDirections(image));
+   await this.workshop.prepare();
+   if(!this.disposed&&this.workshop.loaded){
+    // The room and current pose are enough to enter. Other directions can
+    // finish independently and are also available synchronously on demand.
+    this.actor.guide.prepareDirections(this.workshop.dressAtlas.image).catch(console.warn);
+   }
   }catch(error){
    this.error=error.message;
   }finally{
