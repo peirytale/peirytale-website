@@ -1,4 +1,158 @@
 <!doctype html>
-<html lang="zh-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2ecdf"><title>Peiry Tale｜把生活剪裁成喜歡的樣子</title><meta name="description" content="翻開 Peiry Tale，讓日常，也值得寫成童話。"><meta property="og:title" content="Peiry Tale｜把生活剪裁成喜歡的樣子"><meta property="og:description" content="Turn the page to your loveliest chapter."><meta property="og:type" content="website"><link rel="icon" type="image/svg+xml" href="/peirytale-website/assets/favicon.svg"><style>.loading-screen{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#eeeae2;color:#725f5d;text-align:center;padding:24px;font-family:Georgia,'Noto Serif CJK TC','Noto Serif TC','Songti TC',serif;opacity:1;transition:opacity 900ms ease;box-sizing:border-box}.loading-screen[hidden]{display:none}.loading-screen.leaving{opacity:0}.loading-card{width:min(320px,85vw);transition:opacity 350ms ease,transform 700ms ease}.leaving .loading-card{opacity:0;transform:translateY(-6px)}.loading-ornament{font:36px Georgia;color:#b2948c;animation:story-breathe 2400ms ease-in-out infinite}.loading-brand{font:10px Georgia;letter-spacing:.25em;color:#9f8980}.loading-card h1{font-size:21px;font-weight:400;letter-spacing:.08em;margin:24px 0 12px}.loading-card p:not(.loading-brand){font-size:13px;line-height:1.7;color:#88796d;min-height:44px;margin:13px 0}.loading-card progress{display:block;width:100%;height:3px;margin:28px auto;accent-color:#a98781}.loading-card button{border-bottom:1px solid #ad9690;font-size:13px}@keyframes story-breathe{0%,100%{opacity:.45;transform:scale(.94)}50%{opacity:.9;transform:scale(1.04)}}@media(prefers-reduced-motion:reduce){.loading-screen,.loading-card{transition:none}.loading-ornament{animation:none}}</style>  <script type="module" crossorigin src="/peirytale-website/assets/index-XcMOmSX9.js"></script>
-  <link rel="stylesheet" crossorigin href="/peirytale-website/assets/index-C8smgbNE.css">
-</head><body><section id="loading-screen" class="loading-screen boot-screen" role="status" aria-live="polite"><div class="loading-card"><div class="loading-ornament" aria-hidden="true">✧</div><p class="loading-brand">PEIRY TALE</p><h1 id="loading-title">正在書寫童話</h1><p id="loading-detail">一起走入我們的故事</p><progress id="loading-progress" max="100" aria-labelledby="loading-title"></progress><button id="loading-retry" hidden></button></div></section><script>try{if((new URLSearchParams(location.search).get('lang')||localStorage.getItem('peiry-language'))==='en'){document.documentElement.lang='en';document.querySelector('#loading-title').textContent='Preparing your story';document.querySelector('#loading-detail').textContent='Preparing the storybook and castle illustration';}}catch{}</script><div id="app"></div><noscript><style>.boot-screen{display:none}</style><h1>peiry tale</h1><p>把生活剪裁成喜歡的樣子</p><p>I / prologue — 日常，也值得寫成童話。</p><p>Shape everyday life into what you love. Everyday life deserves a fairytale, too.</p></noscript></body></html>
+<html lang="zh-TW" data-theme="pink">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fdf1f6">
+  <title>Peiry Tale｜把生活剪裁成喜歡的樣子</title>
+  <meta name="description" content="翻開 Peiry Tale，讓日常，也值得寫成童話。">
+  <meta property="og:title" content="Peiry Tale｜把生活剪裁成喜歡的樣子">
+  <meta property="og:description" content="Turn the page to your loveliest chapter.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="/peirytale-website/assets/favicon.svg">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/peirytale-website/assets/font-fraunces.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/peirytale-website/assets/font-wenkai-tc.woff2">
+  <style>
+    @font-face{font-family:'Fraunces';src:url('/peirytale-website/assets/font-fraunces.woff2') format('woff2');font-weight:400 700;font-style:normal;font-display:swap}
+    @font-face{font-family:'Fraunces';src:url('/peirytale-website/assets/font-fraunces-italic.woff2') format('woff2');font-weight:400 600;font-style:italic;font-display:swap}
+    @font-face{font-family:'Lora';src:url('/peirytale-website/assets/font-lora.woff2') format('woff2');font-weight:400 600;font-style:normal;font-display:swap}
+    @font-face{font-family:'Lora';src:url('/peirytale-website/assets/font-lora-italic.woff2') format('woff2');font-weight:400 500;font-style:italic;font-display:swap}
+    @font-face{font-family:'LXGW WenKai TC';src:url('/peirytale-website/assets/font-wenkai-tc.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+    @font-face{font-family:'LXGW WenKai TC';src:url('/peirytale-website/assets/font-wenkai-tc-bold.woff2') format('woff2');font-weight:600 700;font-style:normal;font-display:swap}
+    .loading-screen{
+      position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;box-sizing:border-box;
+      background:
+        radial-gradient(circle at 20% 20%,rgba(255,247,220,.88) 0%,transparent 48%),
+        radial-gradient(circle at 82% 82%,rgba(227,239,255,.78) 0%,transparent 52%),
+        radial-gradient(circle at 80% 18%,rgba(241,228,255,.72) 0%,transparent 48%),
+        linear-gradient(155deg,#fff4f8 0%,#fdecf4 52%,#fbf2fa 100%);
+      color:#5a3552;text-align:center;
+      font-family:'Fraunces','LXGW WenKai TC','Lora','Noto Serif CJK TC',serif;
+      opacity:1;transition:opacity 900ms ease;
+    }
+    .loading-screen[hidden]{display:none}
+    .loading-screen.leaving{opacity:0}
+    .loading-card{
+      position:relative;width:min(344px,88vw);padding:34px 28px 28px;box-sizing:border-box;
+      background:linear-gradient(180deg,#fffefe,#fff6fa);
+      border:1.5px solid #f0b9d0;border-radius:26px;
+      box-shadow:0 20px 54px rgba(176,94,132,.16),0 3px 10px rgba(162,188,236,.16),inset 0 0 0 6px #fffdfd;
+      transition:opacity 350ms ease,transform 700ms ease;
+    }
+    .loading-card::before{
+      content:"";position:absolute;inset:8px;border:1px dashed rgba(155,196,242,.72);border-radius:19px;pointer-events:none;
+    }
+    .leaving .loading-card{opacity:0;transform:translateY(-6px)}
+    .loading-ornament{
+      width:58px;height:54px;margin:0 auto 10px;display:grid;place-items:center;
+      animation:story-breathe 2600ms ease-in-out infinite;
+    }
+    .loading-ornament svg{width:54px;height:50px;display:block;overflow:visible}
+    .loading-ornament .classic-spark{display:none}
+    .loading-brand{
+      height:16px;line-height:16px;margin:0 0 10px;
+      font:italic 12px/16px 'Fraunces','Lora',serif;letter-spacing:.14em;color:#a87298;
+    }
+    .loading-card h1{
+      height:32px;line-height:32px;margin:0 0 8px;
+      font-size:22px;font-weight:600;letter-spacing:.06em;color:#5a3552;
+    }
+    .loading-card p:not(.loading-brand){
+      height:42px;line-height:21px;margin:0 0 18px;
+      font-size:13.5px;color:#875d7d;display:grid;place-items:center;
+    }
+    .loading-card progress{
+      display:block;width:100%;height:7px;margin:0 auto;appearance:none;-webkit-appearance:none;
+      border:1px solid #f0cce0;border-radius:999px;background:#fcf0f6;overflow:hidden;
+    }
+    .loading-card progress::-webkit-progress-bar{background:#fcf0f6;border-radius:999px}
+    .loading-card progress::-webkit-progress-value{
+      background:linear-gradient(90deg,#f39ebe,#f5dc8c,#9bc4f2,#c9b0ec);border-radius:999px;transition:width .25s ease;
+    }
+    .loading-card progress::-moz-progress-bar{
+      background:linear-gradient(90deg,#f39ebe,#f5dc8c,#9bc4f2,#c9b0ec);border-radius:999px;
+    }
+    .loading-card button{
+      margin-top:16px;padding:9px 22px;min-height:40px;cursor:pointer;
+      background:linear-gradient(180deg,#fff5f9,#fbe2ee);
+      border:1px solid #e7a2c0;border-radius:999px;color:#783c5d;
+      font:inherit;font-size:13px;letter-spacing:.05em;
+    }
+    .loading-card button[hidden]{display:none}
+
+    /* Mist (soft sky-blue) loading theme */
+    html[data-theme=mist] .loading-screen{
+      background:
+        radial-gradient(circle at 22% 20%,rgba(232,244,255,.94) 0%,transparent 52%),
+        radial-gradient(circle at 78% 80%,rgba(208,229,254,.88) 0%,transparent 54%),
+        linear-gradient(155deg,#eef5ff 0%,#e6f0fe 54%,#eef1fd 100%);
+      color:#3f4972;
+    }
+    html[data-theme=mist] .loading-card{
+      background:linear-gradient(180deg,#ffffff,#f3f8ff);border-color:#bcd2f3;
+      box-shadow:0 20px 54px rgba(72,94,148,.14),0 3px 10px rgba(154,186,232,.18),inset 0 0 0 6px #ffffff;
+    }
+    html[data-theme=mist] .loading-card::before{border-color:rgba(154,186,232,.66)}
+    html[data-theme=mist] .loading-brand{color:#7284b5}
+    html[data-theme=mist] .loading-card h1{color:#3f4972}
+    html[data-theme=mist] .loading-card p:not(.loading-brand){color:#616e9a}
+    html[data-theme=mist] .loading-card progress{border-color:#c8daf5;background:#ebf3fe}
+    html[data-theme=mist] .loading-card progress::-webkit-progress-bar{background:#ebf3fe}
+    html[data-theme=mist] .loading-card progress::-webkit-progress-value{background:linear-gradient(90deg,#8cb7ee,#b4a8e6,#e4c488)}
+    html[data-theme=mist] .loading-card progress::-moz-progress-bar{background:linear-gradient(90deg,#8cb7ee,#b4a8e6,#e4c488)}
+
+    /* Classic (original beige/brown) loading theme */
+    html[data-theme=classic] .loading-screen{
+      background:#eeeae2;color:#725f5d;
+      font-family:Georgia,'Noto Serif CJK TC','Noto Serif TC','Songti TC',serif;
+    }
+    html[data-theme=classic] .loading-card{
+      background:transparent;border:0;border-radius:0;box-shadow:none;
+    }
+    html[data-theme=classic] .loading-card::before{display:none}
+    html[data-theme=classic] .loading-ornament svg{display:none}
+    html[data-theme=classic] .loading-ornament .classic-spark{display:block;font:36px Georgia;color:#b2948c}
+    html[data-theme=classic] .loading-brand{font:10px/16px Georgia;letter-spacing:.25em;text-transform:uppercase;color:#9f8980}
+    html[data-theme=classic] .loading-card h1{font-weight:400;color:#725f5d}
+    html[data-theme=classic] .loading-card p:not(.loading-brand){color:#88796d}
+    html[data-theme=classic] .loading-card progress{height:3px;border:0;background:#dcd4c8}
+    html[data-theme=classic] .loading-card progress::-webkit-progress-bar{background:#dcd4c8}
+    html[data-theme=classic] .loading-card progress::-webkit-progress-value{background:#a98781}
+    html[data-theme=classic] .loading-card progress::-moz-progress-bar{background:#a98781}
+    html[data-theme=classic] .loading-card button{background:none;border:0;border-bottom:1px solid #ad9690;border-radius:0;color:#725f5d}
+
+    @keyframes story-breathe{0%,100%{opacity:.78;transform:translateY(0) scale(.96)}50%{opacity:1;transform:translateY(-2px) scale(1.03)}}
+    @media(prefers-reduced-motion:reduce){.loading-screen,.loading-card{transition:none}.loading-ornament{animation:none}}
+  </style>
+  <script type="module" crossorigin src="/peirytale-website/assets/index-CSwd_neE.js"></script>
+  <link rel="stylesheet" crossorigin href="/peirytale-website/assets/index-DeisTipc.css">
+</head>
+<body>
+  <section id="loading-screen" class="loading-screen boot-screen" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-ornament" aria-hidden="true">
+        <span class="classic-spark">✧</span>
+        <svg viewBox="0 0 64 58" fill="none">
+          <circle cx="32" cy="29" r="24" fill="#fff6cc" opacity=".82"/>
+          <path d="M18 44V30h7v3.5h14V30h7v14z" fill="#fbd7e6" stroke="#6c4d84" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M25.5 33.5V23.5h13v10z" fill="#fde5ef" stroke="#6c4d84" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M16.5 30L21.5 20.5 26.5 30zM24 23.5 32 12.5l8 11zM37.5 30l5-9.5 5 9.5z" fill="#a8cef5" stroke="#6c4d84" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M32 12.5V8l5 1.8-5 1.8" fill="#f09ec0" stroke="#6c4d84" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M28.5 44v-6.5a3.5 3.5 0 0 1 7 0V44z" fill="#f3a6c2" stroke="#6c4d84" stroke-width="1.5"/>
+          <path d="M32 28.4c-1.5-1.9-4.2-1-4.2 1.1 0 1.7 2 2.9 4.2 4.3 2.2-1.4 4.2-2.6 4.2-4.3 0-2.1-2.7-3-4.2-1.1z" fill="#ef8db4" stroke="#6c4d84" stroke-width="1.15"/>
+          <path d="M10 15l1.2 3.2L14.5 19.5l-3.3 1.2L10 24l-1.2-3.3-3.3-1.2 3.3-1.3z" fill="#f2cf74"/>
+          <path d="M54 13l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" fill="#c6a9ec"/>
+        </svg>
+      </div>
+      <p class="loading-brand">Peiry Tale</p>
+      <h1 id="loading-title">正在書寫童話</h1>
+      <p id="loading-detail">一起走入我們的故事</p>
+      <progress id="loading-progress" max="100" aria-labelledby="loading-title"></progress>
+      <button id="loading-retry" hidden></button>
+    </div>
+  </section>
+  <script>try{const q=new URLSearchParams(location.search);const th=q.get('theme')||localStorage.getItem('peiry-theme');if(th==='pink'||th==='mist'||th==='classic'){document.documentElement.dataset.theme=th;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',th==='classic'?'#f2ecdf':th==='mist'?'#f5f1fa':'#fdf1f6');}if((q.get('lang')||localStorage.getItem('peiry-language'))==='en'){document.documentElement.lang='en';document.querySelector('#loading-title').textContent='Preparing your story';document.querySelector('#loading-detail').textContent='Preparing the storybook and castle illustration';}}catch{}</script>
+  <div id="app"></div>
+  <noscript><style>.boot-screen{display:none}</style><h1>peiry tale</h1><p>把生活剪裁成喜歡的樣子</p><p>I / prologue — 日常，也值得寫成童話。</p><p>Shape everyday life into what you love. Everyday life deserves a fairytale, too.</p></noscript>
+</body>
+</html>
