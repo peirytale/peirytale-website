@@ -1,47 +1,50 @@
 import {objects,room,toPage} from './layout.js';
 
-// Place the brightest glints on painted details. Narrow neighbouring books
-// share the softer reflected light so their spines remain legible.
-const glints=new Map([
- ['dress-teacups',[91,337,1.12,-12]],
- ['dress-patchwork',[182,273,.89,14]],
- ['sewing-machine',[362,296,1.15,9]],
- ['book-patchwork',[625,193,1,-10]],
- ['book-rose-stripe',[581,285,.78,14]],
- ['book-horizontal-pink',[681,387,.88,-7]],
- ['fabric-strawberry',[789,328,.93,-11]],
- ['fabric-rose',[892,395,1.07,12]],
-]);
+// Whole-silhouette source coordinates (1445×1088) for the arched blue bookcase,
+// traced along its scalloped crown, vertical sides and angled base.
+const bookshelfContour=[
+ [768,255],[774,239],[792,225],[822,217],[844,196],[870,178],[904,166],
+ [934,163],[968,169],[1001,184],[1028,208],[1052,231],[1078,243],[1114,256],
+ [1138,270],[1140,462],[1124,545],[1106,650],[1068,686],[1065,755],
+ [770,704],[768,480],
+];
 
-function reflections(id){
- return objects.map(({id:objectId,kind,polygon})=>{
-  const points=polygon.map(toPage);
-  const x=points.reduce((sum,p)=>sum+p[0],0)/points.length;
-  const y=points.reduce((sum,p)=>sum+p[1],0)/points.length;
-  const radius={dress:92,machine:70,book:27,fabric:50}[kind];
-  const spot=glints.get(objectId);
-  const sparkle=spot?`<g transform="translate(${spot[0]} ${spot[1]}) rotate(${spot[3]}) scale(${spot[2]})"><g class="hint-radiance"><use href="#${id}-spark"/></g></g>`:'';
-  return `<g data-reflection="${objectId}"><ellipse cx="${x}" cy="${y}" rx="${radius}" ry="${radius*(kind==='machine' ? .77 : 1.35)}" fill="url(#${id}-wash)"/>${sparkle}</g>`;
- }).join('');
+const polyPoints=polygon=>polygon.map(toPage).map(([x,y])=>`${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+
+// Four unified interactive aura groups: hanging dresses, sewing machine,
+// the arched bookcase as a whole, and the four fabric rolls as a whole.
+const glowGroups=[
+ {id:'dresses',polygons:objects.filter(o=>o.kind==='dress').map(o=>o.polygon)},
+ {id:'machine',polygons:objects.filter(o=>o.kind==='machine').map(o=>o.polygon)},
+ {id:'bookshelf',polygons:[bookshelfContour]},
+ {id:'fabrics',polygons:objects.filter(o=>o.kind==='fabric').map(o=>o.polygon)},
+];
+
+const GLOW_CYCLE_MS=4600;
+
+function auraFilter(id){
+ // Build a velvety two-layer halo strictly outside each group's combined
+ // silhouette so painted watercolor patterns inside remain crisp while
+ // a warm sunlit champagne-pearl aura breathes around the perimeter.
+ return `<filter id="${id}-aura" filterUnits="userSpaceOnUse" x="0" y="0" width="${room.size[0]}" height="${room.size[1]}">
+   <feMorphology in="SourceAlpha" operator="dilate" radius="2.8" result="dilated"/>
+   <feGaussianBlur in="dilated" stdDeviation="16" result="wideBlur"/>
+   <feColorMatrix in="wideBlur" type="matrix" values="0 0 0 0 1   0 0 0 0 0.85   0 0 0 0 0.42   0 0 0 1.85 0" result="warmAura"/>
+   <feGaussianBlur in="dilated" stdDeviation="5" result="tightBlur"/>
+   <feColorMatrix in="tightBlur" type="matrix" values="0 0 0 0 1   0 0 0 0 0.98   0 0 0 0 0.86   0 0 0 1.55 0" result="pearlRim"/>
+   <feMerge result="combined">
+    <feMergeNode in="warmAura"/>
+    <feMergeNode in="pearlRim"/>
+   </feMerge>
+   <feComposite in="combined" in2="SourceAlpha" operator="out"/>
+  </filter>`;
 }
 
-function light(id){
- return `<radialGradient id="${id}-wash">
-   <stop stop-color="#fff5da" stop-opacity=".20"/><stop offset="1" stop-color="#ffe9cd" stop-opacity="0"/>
-  </radialGradient>
-  <radialGradient id="${id}-glow">
-   <stop stop-color="#fffef2"/><stop offset=".17" stop-color="#fff8d9" stop-opacity=".94"/>
-   <stop offset=".43" stop-color="#ffe8bf" stop-opacity=".48"/>
-   <stop offset=".76" stop-color="#f6c9ba" stop-opacity=".15"/>
-   <stop offset="1" stop-color="#f6c9ba" stop-opacity="0"/>
-  </radialGradient>
-  <g id="${id}-spark" fill="url(#${id}-glow)">
-   <circle r="44"/>
-   <ellipse rx="6" ry="49"/><ellipse rx="39" ry="5"/>
-   <ellipse rx="4" ry="25" transform="rotate(48)"/><ellipse rx="3" ry="30" transform="rotate(-46)"/>
-   <path fill="#fffef4" d="M0 -19 Q1 -2 13 0 Q1 2 0 19 Q-1 2 -13 0 Q-1 -2 0 -19Z"/>
-   <circle cx="22" cy="-20" r="7"/><circle cx="-24" cy="14" r="5"/><circle cx="15" cy="24" r="4"/>
-  </g>`;
+function groups(id){
+ return glowGroups.map(({id:groupId,polygons})=>{
+  const shapes=polygons.map(p=>`<polygon points="${polyPoints(p)}" fill="#ffffff"/>`).join('');
+  return `<g data-glow-group="${groupId}" filter="url(#${id}-aura)">${shapes}</g>`;
+ }).join('');
 }
 
 let nextId=0;
@@ -53,10 +56,10 @@ export class ObjectHints {
  }
  markup(protectGuide=false){
   if(this.entered==null)return '';
-  // Rebuilding controls as the guide arrives must preserve the pulse phase.
-  const phase=(performance.now()-this.entered)%5000;
+  // Rebuilding controls as the guide arrives must preserve the breathing phase.
+  const phase=(performance.now()-this.entered)%GLOW_CYCLE_MS;
   const id=this.shapeId,maskId=id+'-guide';
   const mask=protectGuide?`<radialGradient id="${id}-fade"><stop offset=".86" stop-color="black"/><stop offset="1" stop-color="white"/></radialGradient><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="672"><rect width="960" height="672" fill="white"/><ellipse data-guide-cutout rx=".55" ry=".76" transform="scale(0)" fill="url(#${id}-fade)"/></mask>`:'';
-  return `<svg class="workshop-object-hints" style="--hint-delay:-${phase}ms" viewBox="0 0 ${room.size.join(' ')}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs>${light(id)}${mask}</defs><g ${protectGuide?'mask="url(#'+maskId+')"':''}>${reflections(id)}</g></svg>`;
+  return `<svg class="workshop-object-hints" style="--hint-delay:-${phase}ms" viewBox="0 0 ${room.size.join(' ')}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs>${auraFilter(id)}${mask}</defs><g ${protectGuide?'mask="url(#'+maskId+')"':''}>${groups(id)}</g></svg>`;
  }
 }

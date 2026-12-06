@@ -1,1 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#8b4855"/><rect x="10" y="8" width="44" height="48" rx="2" fill="none" stroke="#e0c898"/><text x="32" y="42" text-anchor="middle" fill="#f9edcf" font-family="Georgia" font-size="34">P</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#fffdf4"/>
+      <stop offset="58%" stop-color="#fdebf2"/>
+      <stop offset="100%" stop-color="#e3ecfb"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="url(#g)" stroke="#d9b77c" stroke-width="2"/>
+  <circle cx="32" cy="32" r="26" fill="none" stroke="#c7d5f2" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <!-- Three pastel castle towers -->
+  <path d="M16 47V31h8v4h16v-4h8v16z" fill="#fbd7e5" stroke="#5b5291" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M25 35V24h14v11z" fill="#fce4ee" stroke="#5b5291" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Sky blue roofs -->
+  <path d="M14.5 31L20 20l5.5 11zM23 24l9-12 9 12zM38.5 31L44 20l5.5 11z" fill="#a7cef4" stroke="#5b5291" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Tiny pink flags -->
+  <path d="M32 12V7.5l5 1.8-5 1.8" fill="#f2a2c0" stroke="#5b5291" stroke-width="1.3" stroke-linejoin="round"/>
+  <!-- Castle arched door -->
+  <path d="M28 47v-7.5a4 4 0 0 1 8 0V47z" fill="#f3a6c2" stroke="#5b5291" stroke-width="1.6"/>
+  <!-- Ribbon bow heart center -->
+  <path d="M32 29.8c-1.8-2.2-5-1.1-5 1.3 0 2 2.4 3.4 5 5 2.6-1.6 5-3 5-5 0-2.4-3.2-3.5-5-1.3z" fill="#f08eb4" stroke="#5b5291" stroke-width="1.2"/>
+</svg>

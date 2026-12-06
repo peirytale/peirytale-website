@@ -6,7 +6,7 @@ import './collection-viewer.css';
 
 const original = (name, ext='webp') => import.meta.env.BASE_URL+'assets/collection-'+name+'.'+ext;
 const postUrl = id => 'https://www.instagram.com/peirytale2026/p/'+id+'/';
-const source = (id, label) => '<a class="original-post" target="_blank" rel="noopener noreferrer" href="'+postUrl(id)+'">'+label+' ↗</a>';
+const source = (id, label) => '<a class="original-post" target="_blank" rel="noopener noreferrer" href="'+postUrl(id)+'"><span class="post-seal" aria-hidden="true">✿</span><span>'+label+'</span><span class="post-arrow" aria-hidden="true">›</span></a>';
 const motionPreference = () => matchMedia('(prefers-reduced-motion: reduce)');
 const entryIndex=(items,id)=>Math.max(0,items.findIndex(item=>item.id===(shelf[id]||id)));
 
@@ -414,16 +414,16 @@ export class CollectionViewer {
     const model=kind==='dress'||kind==='book';
     const category=labels[kind][t], title=kind==='machine'?journal[t]:item.name[t];
     this.stopMedia();this.observer.disconnect();
-    const control=(step,arrow)=>'<button type="button" data-step="'+step+'" aria-label="'+labels[step<0?'previous':'next'][t]+'">'+arrow+'</button>';
-    const nav='<div class="collection-pager">'+control(-1,'←')+'<output aria-live="polite" aria-atomic="true">'+this.counter()+'</output>'+control(1,'→')+'</div>';
+    const control=(step,dir)=>'<button type="button" class="pager-btn" data-step="'+step+'" aria-label="'+labels[step<0?'previous':'next'][t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+(dir<0?'M12.5 4.5 7 10l5.5 5.5':'M7.5 4.5 13 10l-5.5 5.5')+'"/></svg></button>';
+    const nav='<div class="collection-pager">'+control(-1,-1)+'<output aria-live="polite" aria-atomic="true">'+this.counter()+'</output>'+control(1,1)+'</div>';
     let body;
     if(model){
       const credit=kind==='book'||item.future?'':labels.model[t];
-      const attribution=credit?'<small>'+credit+'</small> · ':'';
-      body='<div class="collection-views">'+this.view(item,0)+'</div><div class="rotation-controls"><span id="collection-rotation">'+labels.rotate[t]+'<span class="keyboard-hint"> · '+labels.keyboard[t]+'</span></span><button type="button" data-reset aria-label="'+labels.reset[t]+'" title="'+labels.reset[t]+'">↺</button></div>'+
-        '<div class="collection-note">'+(item.note?'<p>'+item.note[t]+'</p>':'')+attribution+source(item.source,labels.original[t])+'</div>';
+      const attribution=credit?'<small>'+credit+'</small>':'';
+      body='<div class="collection-views">'+this.view(item,0)+'</div><div class="rotation-controls"><span id="collection-rotation"><span class="rot-gem" aria-hidden="true">✧</span>'+labels.rotate[t]+'<span class="keyboard-hint"> · '+labels.keyboard[t]+'</span></span><button type="button" data-reset aria-label="'+labels.reset[t]+'" title="'+labels.reset[t]+'">↺</button></div>'+
+        '<div class="collection-note">'+(item.note?'<p>'+item.note[t]+'</p>':'')+'<div class="collection-meta">'+attribution+source(item.source,labels.original[t])+'</div></div>';
     }else if(kind==='fabric'){
-      body='<figure class="cloth-study"><img src="'+asset(item.texture)+'" alt="'+item.name[t]+'"></figure>';
+      body='<figure class="cloth-study"><div class="swatch-mount"><span class="swatch-pin" aria-hidden="true"></span><img src="'+asset(item.texture)+'" alt="'+item.name[t]+'"></div></figure>';
     }else{
       body='<div class="journal-spread"><figure class="journal-media">'+this.mediaMarkup(item)+'</figure><article class="journal-copy">'+this.storyMarkup(item)+'</article></div>';
     }
@@ -431,7 +431,7 @@ export class CollectionViewer {
     const footAction=kind==='machine'?source(item.source,labels.original[t]):outfit;
     panel.dataset.collection=kind;
     panel.dataset.item=item.id;
-    panel.innerHTML='<div class="collection-head"><div><span class="collection-category">'+category+'</span><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div><button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'">×</button></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+footAction+nav+'</div>';
+    panel.innerHTML='<div class="collection-head"><div><span class="collection-category"><span aria-hidden="true">✦</span>'+category+'</span><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div><button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9"/></svg></button></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+footAction+nav+'</div>';
     if(!this.turn)this.playVisibleVideo();
     this.views=[...panel.querySelectorAll('[data-view]')];
     if(kind==='dress'){

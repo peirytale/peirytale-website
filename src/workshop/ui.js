@@ -64,13 +64,34 @@ export class WorkshopUI{
   }
   const show=visible&&(c.directRequested||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
   this.objectHints.setVisible(show&&c.mode==='workshop');
+  if(!show||c.mode!=='workshop'){
+   clearTimeout(this.promptTimer);
+   this.promptTimer=null;
+   this.promptEntry=null;
+  }
   this.root.hidden=!show;
   if(c.mode!=='workshop')this.viewer.clear();
   this.viewer.sync(show,this.lang(),c.actor.wearDress,Boolean(c.actor.change));
   if(show)this.render();
  }
+ triggerGlowPrompt(){
+  if(!this.glowPrompt||this.promptEntry===this.objectHints.entered)return;
+  this.promptEntry=this.objectHints.entered;
+  this.promptStartedAt=performance.now();
+  const el=this.glowPrompt;
+  el.textContent=workshopCopy[this.lang()].glowPrompt;
+  el.style.setProperty('--prompt-delay','0ms');
+  el.hidden=false;
+  el.dataset.state='showing';
+  clearTimeout(this.promptTimer);
+  this.promptTimer=setTimeout(()=>{
+   if(!this.glowPrompt)return;
+   this.glowPrompt.hidden=true;
+   this.glowPrompt.dataset.state='done';
+  },this.chapter.quiet?4200:6000);
+ }
  render(){const lang=this.lang(),t=workshopCopy[lang],c=this.chapter,w=c.workshop,selected=objects.find(o=>o.id===w.selected);this.root.setAttribute('aria-label',t.title);this.root.dataset.mode=c.mode;
-  if(c.mode!=='workshop'){const error=c.error;this.hitPlane=null;this.guideHit=null;this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
+  if(c.mode!=='workshop'){const error=c.error;this.hitPlane=null;this.guideHit=null;this.glowPrompt=null;this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
   const actor=c.actor,entering=actor.state==='entering'||actor.state==='hidden';
   const outfit=teacupCopy[lang],locked=entering||Boolean(actor.change);
   // Walking changes selection and guide state. Preserve the existing hit
@@ -82,9 +103,11 @@ export class WorkshopUI{
    this.guideHit.hidden=entering;
    this.guideHit.setAttribute('aria-label',actor.wearDress?outfit.actorRestore:outfit.actorWear);
    this.guideHit.setAttribute('aria-disabled',String(locked));
+   if(!entering)this.triggerGlowPrompt();
    this.positionGuide(true);
    return;
   }
+  const previousPromptState=this.glowPrompt?.dataset.state||null;
   this.renderedLang=lang;
   this.hintEntry=this.objectHints.entered;
   const active=document.activeElement;
@@ -95,10 +118,21 @@ export class WorkshopUI{
    if(active.hasAttribute('data-teacup-outfit'))focus='[data-teacup-outfit]';
    if(active.dataset.object)focus=`.workshop-hit[data-object="${active.dataset.object}"]`;
   }
-  this.root.innerHTML=`<p class="sr-only" id="workshop-floor-help">${t.floorHelp}</p><h2 class="sr-only">${t.title}</h2><p class="sr-only">${t.description}</p><div class="workshop-hit-plane"><div class="workshop-shield" aria-hidden="true"></div><button class="workshop-floor" data-floor aria-label="${t.floor}" aria-describedby="workshop-floor-help"></button>${this.objectHints.markup(true)}<div class="workshop-objects" role="group" aria-label="${t.choose}">${[...objects].sort((a,b)=>a.depth-b.depth).map(o=>`<button class="workshop-hit" data-object="${o.id}" aria-label="${o.label[lang]}" aria-pressed="${w.selected===o.id}"></button>`).join('')}</div><button type="button" class="workshop-hit workshop-guide-hit" data-guide-outfit aria-label="${actor.wearDress?outfit.actorRestore:outfit.actorWear}" aria-disabled="${locked}" ${entering?'hidden':''}></button></div>`;
+  this.root.innerHTML=`<p class="sr-only" id="workshop-floor-help">${t.floorHelp}</p><h2 class="sr-only">${t.title}</h2><p class="sr-only">${t.description}</p><div class="workshop-hit-plane"><div class="workshop-shield" aria-hidden="true"></div><button class="workshop-floor" data-floor aria-label="${t.floor}" aria-describedby="workshop-floor-help"></button>${this.objectHints.markup(true)}<div class="workshop-objects" role="group" aria-label="${t.choose}">${[...objects].sort((a,b)=>a.depth-b.depth).map(o=>`<button class="workshop-hit" data-object="${o.id}" aria-label="${o.label[lang]}" aria-pressed="${w.selected===o.id}"></button>`).join('')}</div><button type="button" class="workshop-hit workshop-guide-hit" data-guide-outfit aria-label="${actor.wearDress?outfit.actorRestore:outfit.actorWear}" aria-disabled="${locked}" ${entering?'hidden':''}></button></div><p class="workshop-glow-prompt" data-glow-prompt hidden>${t.glowPrompt}</p>`;
   this.hitPlane=this.root.querySelector('.workshop-hit-plane');
   this.guideCutout=this.hitPlane.querySelector('[data-guide-cutout]');
   this.guideHit=this.hitPlane.querySelector('[data-guide-outfit]');
+  this.glowPrompt=this.root.querySelector('[data-glow-prompt]');
+  if(previousPromptState==='showing'&&this.promptEntry===this.objectHints.entered){
+   const elapsed=Math.max(0,performance.now()-(this.promptStartedAt||performance.now()));
+   this.glowPrompt.style.setProperty('--prompt-delay',`-${elapsed}ms`);
+   this.glowPrompt.hidden=false;
+   this.glowPrompt.dataset.state='showing';
+  }else if(previousPromptState==='done'&&this.promptEntry===this.objectHints.entered){
+   this.glowPrompt.dataset.state='done';
+  }else if(!entering){
+   this.triggerGlowPrompt();
+  }
   Object.assign(this.hitPlane.style,rect(0,0,...room.size));
   this.hits=hotspots.map(({id,x,y,width,height,clipPath})=>{
    const button=this.hitPlane.querySelector(id==='__floor__'?'[data-floor]':`.workshop-hit[data-object="${id}"]`);
@@ -161,5 +195,5 @@ export class WorkshopUI{
    minY+Math.abs(b*w)+Math.abs(d*h)>0&&minY<this.book.height;
   if(button.tabIndex!==Number(visible)-1)button.tabIndex=visible?0:-1;
  }
- dispose(){clearTimeout(this.doorwayWaitTimer);this.viewer.dispose();this.abort.abort();this.root.remove();}
+ dispose(){clearTimeout(this.doorwayWaitTimer);clearTimeout(this.promptTimer);this.viewer.dispose();this.abort.abort();this.root.remove();}
 }
