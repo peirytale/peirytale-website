@@ -11,6 +11,7 @@ const hotspots=[{id:'__floor__',polygon:room.floor},...objects].map(({id,polygon
  return {id,x,y,width,height,clipPath};
 });
 const rect=(x,y,width,height)=>({left:`${x}px`,top:`${y}px`,width:`${width}px`,height:`${height}px`});
+const doorwayWaitDelay=5000;
 
 export class WorkshopUI{
  constructor(stage,book,chapter,getLanguage,announce){this.book=book;this.chapter=chapter;this.lang=getLanguage;this.announce=announce;this.objectHints=new ObjectHints();this.root=document.createElement('section');this.root.id='workshop-ui';this.root.hidden=true;stage.append(this.root);this.viewer=new CollectionViewer(stage,{onClose:()=>this.closeDescription(),onOutfit:()=>chapter.actor.changeOutfit()});this.abort=new AbortController();this.root.addEventListener('click',event=>{const b=event.target.closest('button');if(!b)return;if(b.hasAttribute('data-floor')){const q=event.detail?this.book.unprojectPagePoint(event.clientX,event.clientY):toPage(room.entry);if(q)this.walk([room.crop[0]+q[0]/960*room.crop[2],room.crop[1]+q[1]/672*room.crop[3]]);return;}if(b.matches('[data-teacup-outfit],[data-guide-outfit]')){
@@ -46,7 +47,28 @@ export class WorkshopUI{
   const proceed=this.root.dispatchEvent(new CustomEvent('workshop:walk',{bubbles:true,cancelable:true,detail:request}));if(!proceed)return;
   Promise.resolve(w.actorAdapter.moveTo(request.plan,{signal:request.signal})).then(request.activate).catch(error=>{if(!request.signal.aborted)console.warn('Workshop walk interrupted.',error.message);});
  }
- sync(visible=true){this.visible=visible;const show=visible&&(this.chapter.directRequested||this.chapter.mode==='workshop'||this.chapter.mode==='castle'&&this.chapter.adventure.state==='lit'&&!this.chapter.workshop.loaded);this.objectHints.setVisible(show&&this.chapter.mode==='workshop');this.root.hidden=!show;if(this.chapter.mode!=='workshop')this.viewer.clear();this.viewer.sync(show,this.lang(),this.chapter.actor.wearDress,Boolean(this.chapter.actor.change));if(show)this.render();}
+ sync(visible=true){
+  this.visible=visible;
+  const c=this.chapter;
+  const waitingAtDoor=visible&&c.mode==='castle'&&c.adventure.state==='lit'&&!c.workshop.loaded;
+  if(!waitingAtDoor||c.error){
+   clearTimeout(this.doorwayWaitTimer);
+   this.doorwayWaitTimer=null;
+   this.doorwayWaitElapsed=false;
+  }else if(!this.doorwayWaitElapsed&&this.doorwayWaitTimer==null){
+   this.doorwayWaitTimer=setTimeout(()=>{
+    this.doorwayWaitTimer=null;
+    this.doorwayWaitElapsed=true;
+    this.sync(this.visible);
+   },doorwayWaitDelay);
+  }
+  const show=visible&&(c.directRequested||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
+  this.objectHints.setVisible(show&&c.mode==='workshop');
+  this.root.hidden=!show;
+  if(c.mode!=='workshop')this.viewer.clear();
+  this.viewer.sync(show,this.lang(),c.actor.wearDress,Boolean(c.actor.change));
+  if(show)this.render();
+ }
  render(){const lang=this.lang(),t=workshopCopy[lang],c=this.chapter,w=c.workshop,selected=objects.find(o=>o.id===w.selected);this.root.setAttribute('aria-label',t.title);this.root.dataset.mode=c.mode;
   if(c.mode!=='workshop'){const error=c.error;this.hitPlane=null;this.guideHit=null;this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
   const actor=c.actor,entering=actor.state==='entering'||actor.state==='hidden';
@@ -139,5 +161,5 @@ export class WorkshopUI{
    minY+Math.abs(b*w)+Math.abs(d*h)>0&&minY<this.book.height;
   if(button.tabIndex!==Number(visible)-1)button.tabIndex=visible?0:-1;
  }
- dispose(){this.viewer.dispose();this.abort.abort();this.root.remove();}
+ dispose(){clearTimeout(this.doorwayWaitTimer);this.viewer.dispose();this.abort.abort();this.root.remove();}
 }

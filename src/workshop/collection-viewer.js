@@ -418,7 +418,7 @@ export class CollectionViewer {
     const nav='<div class="collection-pager">'+control(-1,'←')+'<output aria-live="polite" aria-atomic="true">'+this.counter()+'</output>'+control(1,'→')+'</div>';
     let body;
     if(model){
-      const credit=kind==='book'?(item.back.startsWith('back-')?labels.photographedBack[t]:''):item.future?'':labels.model[t];
+      const credit=kind==='book'||item.future?'':labels.model[t];
       const attribution=credit?'<small>'+credit+'</small> · ':'';
       body='<div class="collection-views">'+this.view(item,0)+'</div><div class="rotation-controls"><span id="collection-rotation">'+labels.rotate[t]+'<span class="keyboard-hint"> · '+labels.keyboard[t]+'</span></span><button type="button" data-reset aria-label="'+labels.reset[t]+'" title="'+labels.reset[t]+'">↺</button></div>'+
         '<div class="collection-note">'+(item.note?'<p>'+item.note[t]+'</p>':'')+attribution+source(item.source,labels.original[t])+'</div>';

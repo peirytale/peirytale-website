@@ -12,7 +12,6 @@ export const labels = {
   brandMark: words('品牌標誌', 'Brand mark'), playFilm: words('播放影片', 'Play film'),
   film: words('無聲影片', 'Silent film'), photograph: words('照片', 'Photograph'),
   storySources: words('故事取材', 'From Pei’s journal'),
-  photographedBack: words('封面與封底取自實拍。','Front and back from Pei’s photographs.'),
   original: words('閱讀 Pei 的原文', 'Read Pei’s original post'),
   failed: words('影像未能載入', 'The image could not be loaded'), retry: words('再試一次', 'Try again'),
 };

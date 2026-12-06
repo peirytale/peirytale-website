@@ -19,7 +19,7 @@ const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=motionQuery.matches;
 let index=-1,targetIndex=-1,playing=false,turning=false,contents=false,run=0,navigation=0,scene,rotationDrag,pageDrag,suppressPointerClick=false;
 let film,filmPromise,rig,rigPromise,adventure,chapter,workshopUI,fallbackWorkshop,fallbackPromise,rigHandoff=false,filmCompletionAnnounced=false,startupReady=false,preloadedVideo=null;
-let directWorkshop=location.hash==='#workshop',workshopBridge=null,handoffIntent=0;
+let directWorkshop=location.hash==='#workshop',workshopBridge=null,castleWorkshopEntry=false,handoffIntent=0;
 const music=new Music(updateMusic);
 const loader=new AssetLoader(({loaded,total})=>{const progress=document.querySelector('#loading-progress');if(progress){if(total){progress.value=Math.min(90,Math.floor(loaded/total*90));progress.textContent=`${progress.value}%`;}else progress.removeAttribute('value');}});
 const rigTest=new URLSearchParams(location.search).has('rig-test');
@@ -48,9 +48,13 @@ function getReadingView(portrait){
  let chapterView=null;
  if(portrait&&!playing){
   if(textSpread(index)&&(!turning||textSpread(targetIndex)))chapterView='text';
-  if(!turning&&index===5&&workshopEntered)chapterView='workshop';
+  if(index===4&&(!turning||castleWorkshopEntry)&&(!scene||film?.complete&&!scene.completion))chapterView='castle';
+  if(!turning&&index===5){
+   if(workshopEntered)chapterView='workshop';
+   else if(castleWorkshopEntry)chapterView='castle';
+  }
  }
- const hidden=!startupReady||contents||!chapterView;
+ const hidden=!startupReady||contents||!chapterView||chapterView==='castle'&&(turning||index===5);
  if(readingToggle.hidden!==hidden)readingToggle.hidden=hidden;
  const label=readingViewCopy[lang][readerOverview?'detail':'overview'];
  if(readingToggle.textContent!==label)readingToggle.textContent=label;
@@ -296,6 +300,7 @@ async function prepareWorkshopTarget(ticket){
 }
 async function go(next,{immediate=false,duration=sequence.leafTurn,fromDoor=false}={}){
  if(next<-1||next>=copy[lang].chapters.length)return null;
+ castleWorkshopEntry=fromDoor;
  const ticket=++navigation;if(!fromDoor)workshopBridge=null;directWorkshop=next===5;
  await stop();if(ticket!==navigation)return null;
  if(next===4&&scene&&rigHandoff&&chapter&&!rig.nativeSource){
