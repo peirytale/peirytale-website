@@ -67,7 +67,7 @@ export class BookScene{
   });
   this.turnGeometry=this.sheets[0].geometry;
   const markCanvas=document.createElement('canvas');markCanvas.width=1024;markCanvas.height=256;
-  this.drawMark=()=>{const ctx=markCanvas.getContext('2d');ctx.clearRect(0,0,1024,256);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font=this.theme==='classic'?'700 150px Georgia':'700 144px "Fraunces",Georgia,serif';ctx.fillText('Peiry Tale',512,128,860);};
+  this.drawMark=()=>{const ctx=markCanvas.getContext('2d');ctx.clearRect(0,0,1024,256);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font=this.theme==='classic'?'700 150px Georgia':'700 144px "Fraunces","GenWanMin2TW",Georgia,serif';ctx.fillText('Peiry Tale',512,128,860);};
   this.drawMark();this.markTexture=new THREE.CanvasTexture(markCanvas);this.markTexture.colorSpace=THREE.SRGBColorSpace;
   this.ribbon=createBookMarker(this.markTexture);this.book.add(this.ribbon);
   this.canvas.dataset.binding='loaded';this.canvas.dataset.bindingGeometry='continuous-cloth';

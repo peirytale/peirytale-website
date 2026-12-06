@@ -72,7 +72,7 @@ function questionMark(){
  if(!questionInk){
   const tile=document.createElement('canvas');tile.width=tile.height=96;
   const ctx=tile.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,96,96);
-  ctx.fillStyle='#6c5e8c';ctx.font='italic 600 84px "Fraunces",Georgia,serif';
+  ctx.fillStyle='#6c5e8c';ctx.font='600 84px "GenWanMin2TW",Georgia,serif';
   ctx.textAlign='center';ctx.fillText('?',48,77);questionInk=ctx.getImageData(0,0,96,96);
  }
  return questionInk;

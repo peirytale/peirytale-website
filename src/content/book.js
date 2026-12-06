@@ -24,7 +24,7 @@ export const copy={
 };
 
 export const pageTypography={
- family:'"Fraunces", "LXGW WenKai TC", "Lora", "Noto Serif CJK TC", "Songti TC", serif',weight:400,
+ family:'"GenWanMin2TW", "Noto Serif CJK TC", "Songti TC", serif',weight:500,
  label:{desktop:42,mobile:69},heading:{desktop:68,mobile:98},englishHeading:{desktop:67,mobile:90},
  layout:{x:530,labelY:554,headingY:690,lineHeight:80,maxWidth:820,labelColor:'#9a6a8c',headingColor:'#5a3552'}
 };
