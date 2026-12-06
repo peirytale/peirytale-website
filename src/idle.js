@@ -2,6 +2,7 @@
 // interaction again after every yield and grant at most one upload per frame.
 let busy=()=>false,lastInput=-Infinity;
 const queue=[];
+const urgent=[];
 function schedule(){
  requestAnimationFrame(()=>{
   const run=()=>{
@@ -9,11 +10,11 @@ function schedule(){
     setTimeout(schedule,100);
     return;
    }
-   const next=queue.shift();
-   if(queue.length)schedule();
+   const next=urgent.shift()||queue.shift();
+   if(queue.length||urgent.length)schedule();
    next();
   };
-  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:800});
+  if(window.requestIdleCallback)requestIdleCallback(run,{timeout:urgent.length?100:800});
   else setTimeout(run,16);
  });
 }
@@ -25,8 +26,10 @@ export function setAnimationProbe(probe){
   },{passive:true,capture:true});
  }
 }
-export function idle(){
+export function idle(priority=false){
  return new Promise(resolve=>{
-  if(queue.push(resolve)===1)schedule();
+  const pending=queue.length+urgent.length;
+  (priority?urgent:queue).push(resolve);
+  if(!pending)schedule();
  });
 }

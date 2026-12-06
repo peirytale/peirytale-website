@@ -7,20 +7,28 @@ function stopWorker(){
   for(const resolve of requests.values())resolve(null);
   requests.clear();
 }
-function draw(id,ink,future,w,h,yaw,pitch){
+function garmentWorker(){
   if(worker===null||typeof OffscreenCanvas==='undefined')return null;
+  if(!worker){
+    worker=new Worker(new URL('./garment-worker.js',import.meta.url),{type:'module'});
+    worker.onerror=worker.onmessageerror=stopWorker;
+    worker.onmessage=({data:{ticket,frame}})=>{
+      requests.get(ticket)?.(frame);
+      requests.delete(ticket);
+      if(!frame)stopWorker();
+    };
+  }
+  return worker;
+}
+export function preloadGarmentMesh(id){
+  try{garmentWorker()?.postMessage({id});}catch{stopWorker();}
+}
+function draw(id,ink,future,w,h,yaw,pitch){
   try{
-    if(!worker){
-      worker=new Worker(new URL('./garment-worker.js',import.meta.url),{type:'module'});
-      worker.onerror=worker.onmessageerror=stopWorker;
-      worker.onmessage=({data:{ticket,frame}})=>{
-        requests.get(ticket)?.(frame);
-        requests.delete(ticket);
-        if(!frame)stopWorker();
-      };
-    }
+    const thread=garmentWorker();
+    if(!thread)return null;
     const ticket=++sequence;
-    worker.postMessage({ticket,id,ink:sent.has(id)?null:ink,future,w,h,yaw,pitch});
+    thread.postMessage({ticket,id,ink:sent.has(id)?null:ink,future,w,h,yaw,pitch});
     sent.add(id);
     return new Promise(resolve=>requests.set(ticket,resolve));
   }catch{stopWorker();return null;}

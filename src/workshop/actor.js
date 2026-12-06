@@ -23,7 +23,7 @@ export class WorkshopActor{
   this.atlas.generateMipmaps=false;this.atlas.minFilter=THREE.LinearFilter;this.atlas.needsUpdate=true;
   this.group=new THREE.Group();this.group.name='workshop-guide';this.group.visible=false;
   const clip=()=>({value:new THREE.Vector4(...config.clip)});
-  this.material=new THREE.ShaderMaterial({uniforms:{atlas:{value:this.atlas},flowMap:{value:this.flow},silhouette:{value:this.silhouette},cell:{value:new THREE.Vector2(0,6)},nextCell:{value:new THREE.Vector2(0,6)},flowCell:{value:new THREE.Vector2()},feet:{value:new THREE.Vector4()},nextFeet:{value:new THREE.Vector4()},poseMix:{value:0},flowScale:{value:clips.flowRange/clips.flowCell},useFlow:{value:false},clip:clip()},vertexShader:vertex,fragmentShader:fragment,transparent:true,depthWrite:false,depthTest:false,toneMapped:false,side:THREE.DoubleSide});
+  this.material=new THREE.ShaderMaterial({uniforms:{atlas:{value:null},flowMap:{value:null},silhouette:{value:null},cell:{value:new THREE.Vector2(0,6)},nextCell:{value:new THREE.Vector2(0,6)},flowCell:{value:new THREE.Vector2()},feet:{value:new THREE.Vector4()},nextFeet:{value:new THREE.Vector4()},poseMix:{value:0},flowScale:{value:clips.flowRange/clips.flowCell},useFlow:{value:false},clip:clip()},vertexShader:vertex,fragmentShader:fragment,transparent:true,depthWrite:false,depthTest:false,toneMapped:false,side:THREE.DoubleSide});
   Object.assign(this.material.uniforms,{guideAtlas:{value:guide.texture},useGuide:{value:false}});
   this.geometry=new THREE.PlaneGeometry(1,1);this.sprite=new THREE.Mesh(this.geometry,this.material);this.sprite.name='workshop-guide-sprite';this.sprite.renderOrder=2;
   this.spritePivot=new THREE.Group();this.spritePivot.add(this.sprite);this.group.add(this.spritePivot);
@@ -178,6 +178,10 @@ export class WorkshopActor{
   if(this.group.visible){
    const dress=this.wearDress?this.workshop.dressAtlas.image:null;
    this.guide.drawArticulated(this.row,phase,weight,this.motion?.stride??config.running.strideMultiplier,dress);
+   // The articulated guide samples its render target only. Keep unused
+   // source atlases unbound so WebGL does not upload them on the first draw.
+   const u=this.material.uniforms;
+   u.atlas.value=u.flowMap.value=u.silhouette.value=null;
    this.material.uniforms.cell.value.set(0,this.row);
    this.material.uniforms.useGuide.value=true;
    this.material.uniforms.useFlow.value=false;
@@ -196,6 +200,7 @@ export class WorkshopActor{
   this.workshop.dirty=true;
  }
  setSourcePose(row,pose){const u=this.material.uniforms;
+  u.atlas.value=this.atlas;u.flowMap.value=this.flow;
   if(pose.from!==pose.to){this.silhouette??=makeSilhouette(this.atlas);u.silhouette.value=this.silhouette;}
   u.useGuide.value=false;u.cell.value.set(pose.from,row);u.nextCell.value.set(pose.to,row);u.flowCell.value.set(pose.index,row);u.poseMix.value=pose.mix;u.useFlow.value=pose.from!==pose.to&&pose.mix>0;u.feet.value.fromArray(footPoints[row][pose.from].flat().map(n=>n/256));u.nextFeet.value.fromArray(footPoints[row][pose.to].flat().map(n=>n/256));}
  // Review-only deterministic clock; live pointer/keyboard actions use moveTo.

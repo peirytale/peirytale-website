@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {idle} from '../idle.js';
 import {room,objects} from './layout.js';
 import {WorkshopNavigation,sourceToFloor} from './navigation.js';
 const vertex=`varying vec2 sourceUV,worldPoint;void main(){sourceUV=uv;vec4 world=modelMatrix*vec4(position,1.);worldPoint=vec2(world.x,-world.y);gl_Position=projectionMatrix*viewMatrix*world;}`;
@@ -6,6 +7,19 @@ const fragment=`uniform sampler2D image;uniform vec3 paper;uniform float edge;un
 vec3 linearRGB(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
 void main(){if(fabric){float lip=worldPoint.x<1309.?695.+(worldPoint.x-1100.)*48./209.:743.-(worldPoint.x-1309.)*35./63.;if(worldPoint.y>lip)discard;}vec4 c=texture2D(image,sourceUV);if(c.a<.005)discard;vec3 transmission=linearRGB(c.rgb)/paper;transmission*=1.-edge*.12;gl_FragColor=vec4(clamp((128.+127.*(transmission-1.))/255.,0.,1.),c.a);}`;
 const linear=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+async function loadRoomTexture(blob,gpuOnly){
+ if(gpuOnly&&typeof createImageBitmap==='function'){
+  try{
+   const bitmap=await createImageBitmap(blob,{imageOrientation:'flipY',premultiplyAlpha:'none'});
+   const texture=new THREE.Texture(bitmap);texture.flipY=false;texture.needsUpdate=true;
+   return texture;
+  }catch{/* The regular texture loader remains available. */}
+ }
+ const url=URL.createObjectURL(blob);
+ try{return await new THREE.TextureLoader().loadAsync(url);}
+ finally{URL.revokeObjectURL(url);}
+}
+function disposeRoomTexture(texture){texture.dispose();texture.image.close?.();}
 // Triangulated projected surfaces preserve source shading and depth.
 function surface(points,{subdivide=0,thickness=0}={}){
  const contour=points.map(p=>new THREE.Vector2(p[0],-p[1]));
@@ -29,16 +43,32 @@ export class WorkshopScene{
   this.composite.frustumCulled=false;this.composite.renderOrder=-1;this.composite.visible=false;
   this.nodes=new Map();this.materials=[];this.textures=[];this.visuals=new Map();this.navigation=new WorkshopNavigation();this.actors=new THREE.Group();this.actors.name='workshop-dynamic-actors';this.actorScene=new THREE.Scene();this.actorScene.add(this.composite,this.actors);this.dirty=true;this.selected=null;this.ready=null;this.disposed=false;
  }
- get texture(){return this.target.texture;}
- async prepare(){
+ get texture(){return this.composited?this.target.texture:this.reference.texture;}
+ async prepare(background=false){
+  if(!background)this.prioritizePreparation?.();
   if(this.ready)return this.ready;
-  this.ready=Promise.allSettled(room.assets.map(async name=>{const blob=await this.loader.load(name),url=URL.createObjectURL(blob);try{const t=await new THREE.TextureLoader().loadAsync(url);t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());return t;}finally{URL.revokeObjectURL(url);}})).then(async results=>{
-   const textures=results.filter(r=>r.status==='fulfilled').map(r=>r.value),failed=results.find(r=>r.status==='rejected');if(this.disposed||failed){textures.forEach(t=>t.dispose());if(failed)throw failed.reason;return;}
+  const demand=new Promise(resolve=>{this.prioritizePreparation=resolve;});
+  const yieldForAnimation=()=>background?Promise.race([idle(),demand]):Promise.resolve();
+  this.ready=Promise.allSettled(room.assets.map(async (name,index)=>{
+   const texture=await loadRoomTexture(await this.loader.load(name),index<2);
+   texture.colorSpace=THREE.NoColorSpace;
+   texture.anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());
+   return texture;
+  })).then(async results=>{
+   const textures=results.filter(r=>r.status==='fulfilled').map(r=>r.value),failed=results.find(r=>r.status==='rejected');if(this.disposed||failed){textures.forEach(disposeRoomTexture);if(failed)throw failed.reason;return;}
    const [source,background,dressAtlas]=textures;this.textures=textures;
    dressAtlas.generateMipmaps=false;dressAtlas.minFilter=THREE.LinearFilter;
    this.dressAtlas=dressAtlas;
-   this.source=source;this.background=background;this.build();this.loaded=true;this.prepareBaseline();this.draw();
-  }).catch(e=>{this.textures.forEach(t=>t.dispose());this.textures=[];this.ready=null;throw e;});return this.ready;
+   this.source=source;this.background=background;
+   await yieldForAnimation();if(this.disposed)return;
+   this.build();
+   await yieldForAnimation();if(this.disposed)return;
+   this.prepareBaseline();
+   await yieldForAnimation();if(this.disposed)return;
+   this.loaded=true;
+   // The baked room already supplies the reveal while no character is drawn.
+   if(background)this.onFrame();else this.draw();
+  }).catch(e=>{this.textures.forEach(disposeRoomTexture);this.textures=[];this.ready=null;throw e;}).finally(()=>{this.prioritizePreparation=null;});return this.ready;
  }
  material(image,edge=0){const m=new THREE.ShaderMaterial({uniforms:{image:{value:image},paper:{value:new THREE.Vector3(...[254,243,232].map(v=>linear(v/255)))},edge:{value:edge},fabric:{value:false}},vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,toneMapped:false,transparent:true,blending:THREE.NormalBlending});this.materials.push(m);return m;}
  build(){
@@ -80,7 +110,7 @@ export class WorkshopScene{
   // pass. Resolve multisampling once after both have been drawn.
   this.composite.visible=true;
   try{this.renderTo(this.target,this.actorScene,this.camera);}finally{this.composite.visible=false;}
-  this.dirty=false;this.onFrame();return true;}
+  this.composited=true;this.dirty=false;this.onFrame();return true;}
  // Replace a visual slot without coupling future merchandise to geometry/routes.
  // Passing a complete source atlas uses source-projection; a standalone photo
  // uses object-bounds UVs. Caller owns permissions; no remote fetching here.
@@ -110,5 +140,5 @@ export class WorkshopScene{
  }
  isActor(node){for(let n=node;n;n=n.parent)if(n===this.actors)return true;return false;}
  restore(){for(const t of this.textures)t.needsUpdate=true;for(const {view} of this.visuals.values())view.needsUpdate=true;if(this.loaded)this.prepareBaseline();this.dirty=true;this.draw();}
- dispose(){this.disposed=true;this.cancelInteraction();this.actorScene.remove(this.actors);this.actors.clear();this.scene.traverse(n=>n.geometry?.dispose());this.referenceMesh?.geometry.dispose();this.materials.forEach(m=>m.dispose());this.textures.forEach(t=>t.dispose());for(const {view} of this.visuals.values())view.dispose();this.visuals.clear();this.eraseMaterial.dispose();this.compositeGeometry.dispose();this.compositeMaterial.dispose();for(const target of [this.target,this.paint,this.rest,this.reference,this.erase])target.dispose();}
+ dispose(){this.disposed=true;this.cancelInteraction();this.actorScene.remove(this.actors);this.actors.clear();this.scene.traverse(n=>n.geometry?.dispose());this.referenceMesh?.geometry.dispose();this.materials.forEach(m=>m.dispose());this.textures.forEach(disposeRoomTexture);for(const {view} of this.visuals.values())view.dispose();this.visuals.clear();this.eraseMaterial.dispose();this.compositeGeometry.dispose();this.compositeMaterial.dispose();for(const target of [this.target,this.paint,this.rest,this.reference,this.erase])target.dispose();}
 }

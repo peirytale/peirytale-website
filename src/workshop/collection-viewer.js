@@ -1,60 +1,128 @@
 import {collections, journal, labels, shelf} from '../content/workshop-collection.js';
 import {teacupCopy} from '../content/teacup-dress.js';
-import {paintGarment, warmGarment} from './garment.js';
+import {paintGarment,preloadGarmentMesh,warmGarment} from './garment.js';
+import {objects} from './layout.js';
 import './collection-viewer.css';
 
 const original = (name, ext='webp') => import.meta.env.BASE_URL+'assets/collection-'+name+'.'+ext;
 const postUrl = id => 'https://www.instagram.com/peirytale2026/p/'+id+'/';
 const source = (id, label) => '<a class="original-post" target="_blank" rel="noopener noreferrer" href="'+postUrl(id)+'">'+label+' ↗</a>';
 const motionPreference = () => matchMedia('(prefers-reduced-motion: reduce)');
+const entryIndex=(items,id)=>Math.max(0,items.findIndex(item=>item.id===(shelf[id]||id)));
 
 // Keep compressed bytes, not a full set of decoded photo surfaces. Blob URLs
 // also prevent a second range request when a journal video starts playing.
 const cached=new Map();
+const pendingDownloads=new Map();
+const journalVideos=new Map();
+let bookPreview;
 const asset=(name,ext)=>cached.get(original(name,ext))||original(name,ext);
+async function loadCollectionMedia(url,signal,priority='low'){
+  if(signal.aborted||cached.has(url))return cached.get(url);
+  if(!pendingDownloads.has(url)){
+    const request=fetch(url,{signal,priority}).then(async response=>{
+      if(!response.ok)return;
+      const blob=await response.blob();
+      if(signal.aborted)return;
+      const local=URL.createObjectURL(blob);
+      cached.set(url,local);
+      return local;
+    }).finally(()=>pendingDownloads.delete(url));
+    pendingDownloads.set(url,request);
+  }
+  return pendingDownloads.get(url);
+}
+// Start any missing entry media during the walk, reusing work already queued.
+export function preloadCollectionEntry(kind,id,signal){
+  const items=collections[kind],item=items[entryIndex(items,id)];
+  if(item.future)return;
+  const cover=loadCollectionMedia(original(item.texture||item.id+(item.video?'-poster':'')),signal,'high');
+  const back=item.back&&loadCollectionMedia(original(item.back),signal,'high');
+  if(kind==='book'&&!signal.aborted){
+    // Retain only the selected book's two decoded surfaces. The remaining
+    // shelf stays compressed until the reader selects another book.
+    if(bookPreview?.id!==item.id)bookPreview={id:item.id,images:new Map()};
+    const preview=bookPreview;
+    for(const request of [cover,back])request?.then(url=>{
+      if(!url||signal.aborted||bookPreview!==preview||preview.images.has(url))return;
+      const image=new Image();
+      preview.images.set(url,image);
+      image.src=url;
+      return image.decode().catch(()=>preview.images.delete(url));
+    }).catch(()=>{/* The viewer can still use the cover URL directly. */});
+    return;
+  }
+  Promise.all([cover,back]).then(([local])=>{
+    if(local&&kind==='dress'&&!signal.aborted)return warmGarment(item.id,local);
+  }).catch(()=>{/* The original URLs remain available to the viewer. */});
+}
+function setJournalSources(video,id){
+  for(const ext of ['webm','mp4']){
+    const source=document.createElement('source');source.src=asset(id,ext);source.type='video/'+ext;video.append(source);
+  }
+}
+function warmJournalVideo(item){
+  if(journalVideos.has(item.id))return;
+  const video=document.createElement('video');
+  video.playsInline=true;video.muted=true;video.defaultMuted=true;video.preload='auto';video.tabIndex=0;
+  setJournalSources(video,item.id);
+  journalVideos.set(item.id,video);video.load();
+}
 export async function warmCollections(signal){
   if(signal.aborted)return;
+  // Geometry can be built in the worker while the fabric downloads.
+  for(const item of collections.dress)preloadGarmentMesh(item.id);
   signal.addEventListener('abort',()=>{
+    bookPreview=null;
+    for(const video of journalVideos.values()){video.pause();video.replaceChildren();video.load();}
+    journalVideos.clear();
     for(const url of cached.values())URL.revokeObjectURL(url);
     cached.clear();
   },{once:true});
   const queue=new Set(),shelves=Object.entries(collections);
   const length=Math.max(...shelves.map(([,items])=>items.length));
-  // First item on every shelf, then alternate backward and forward.
-  for(let i=0;i<length;i++)for(const [kind,items] of shelves){
-    if(i>=items.length)continue;
-    const item=items[i%2?items.length-Math.ceil(i/2):i/2];
-    if(kind==='dress'&&item.future)continue;
-    queue.add(original(item.texture||item.id+(item.video?'-poster':'')));
-    if(item.back)queue.add(original(item.back));
-  }
   const ext=document.createElement('video').canPlayType('video/webm')?'webm':'mp4';
-  for(const item of collections.machine)if(item.video)queue.add(original(item.id,ext));
-  const jobs=queue.values();
-  async function download(){
+  const clips=new Map(collections.machine.filter(item=>item.video).map(item=>[original(item.id,ext),item]));
+  const enqueue=item=>{
+    if(!item||item.future||item.video)return;
+    queue.add(original(item.texture||item.id));
+    if(item.back)queue.add(original(item.back));
+  };
+  // Prioritize what a click on the illustrated room can open immediately.
+  // Interleave the shelves so all swatches start before the full book list ends.
+  const entries=shelves.map(([kind,items])=>[...new Set(objects.filter(object=>object.kind===kind)
+    .map(object=>items[entryIndex(items,object.id)]))]);
+  for(let i=0;i<Math.max(...entries.map(items=>items.length));i++){
+    for(const items of entries)enqueue(items[i]);
+  }
+  for(let i=0;i<length;i++){
+    for(const [,items] of shelves){
+      if(i>=items.length)continue;
+      enqueue(items[i%2?items.length-Math.ceil(i/2):i/2]);
+    }
+  }
+  const photos=queue.values();
+  const videos=Array.from(clips).flatMap(([url,item])=>[original(item.id+'-poster'),url]);
+  async function download(jobs){
     for(const url of jobs){
       if(signal.aborted)return;
       try{
-        const response=await fetch(url,{signal,priority:'low'});
-        if(!response.ok)continue;
-        const blob=await response.blob();
-        if(signal.aborted)return;
-        const local=URL.createObjectURL(blob);
-        if(url.endsWith('.webp')){
-          const image=new Image();image.src=local;
-          try{await image.decode();}catch{URL.revokeObjectURL(local);continue;}
-        }
-        if(signal.aborted){URL.revokeObjectURL(local);return;}
-        cached.set(url,local);
+        const local=await loadCollectionMedia(url,signal);
+        if(!local||signal.aborted)continue;
+        // Do not decode a shelf's entire image queue while the reader is
+        // turning pages. Eager garment previews still decode their fabric.
+        if(clips.has(url))warmJournalVideo(clips.get(url));
         for(const item of collections.dress){
           if(!item.future&&original(item.texture)===url)warmGarment(item.id,local).catch(console.warn);
         }
       }catch{/* The original URL remains available on demand. */}
     }
   }
+  // Keep one slot for video so its larger transfers do not hold up the books,
+  // swatches and the two existing garment models.
+  await Promise.all([download(photos),download(photos),download(photos),download(videos)]);
   const future=collections.dress.find(item=>item.future);
-  if(future)warmGarment(future.id,null).catch(console.warn);
-  await Promise.all([download(),download()]);
+  if(future&&!signal.aborted)warmGarment(future.id,null).catch(console.warn);
 }
 
 export class CollectionViewer {
@@ -145,10 +213,9 @@ export class CollectionViewer {
     }).catch(()=>{});
   }
   cancelClosing(){this.closing?.cancel();this.closing=null;}
-  revealFrom(origin){
+  revealFrom(origin,box){
     this.stopOpening();
-    if(!origin||motionPreference().matches)return;
-    const box=this.panel.getBoundingClientRect();
+    if(!box)return;
     const dx=origin.x-box.left-box.width/2,dy=origin.y-box.top-box.height/2;
     const tilt=Math.max(-2,Math.min(2,dx/135));
     this.opening=this.panel.animate([
@@ -161,16 +228,28 @@ export class CollectionViewer {
   }
   open(object,lang,outfit,locked=false,origin=null) {
     this.cancelClosing();this.origin=origin;this.cancelTurn();
-    const items=collections[object.kind], entry=shelf[object.id]||object.id;
-    this.object=object;this.items=items;this.index=Math.max(0,items.findIndex(item=>item.id===entry));
+    const items=collections[object.kind];
+    this.object=object;this.items=items;this.index=entryIndex(items,object.id);
     this.lang=lang;this.outfit=outfit;this.locked=locked;this.poses=this.initialPoses();
-    this.layer.hidden=false;this.render();this.revealFrom(origin);this.panel.querySelector('[data-workshop=close]').focus({preventScroll:true});
+    this.layer.hidden=false;
+    // The grid centers its panel. Measure the layer before inserting the
+    // panel content so the animation does not force layout of the new spread.
+    const box=origin&&!motionPreference().matches?this.layer.getBoundingClientRect():null;
+    this.render();this.revealFrom(origin,box);
+    const close=this.panel.querySelector('[data-workshop=close]');
+    if(!box){close.focus({preventScroll:true});return;}
+    const focused=document.activeElement;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(close.isConnected&&!this.layer.hidden&&document.activeElement===focused)close.focus({preventScroll:true});
+    }));
   }
   sync(visible,lang,outfit,locked=false) {
     if(!this.object)return;
     if(!visible){this.cancelClosing();this.cancelTurn();this.stopOpening();this.layer.hidden=true;this.panel.querySelector('video')?.pause();return;}
+    const returning=this.layer.hidden;
     this.layer.hidden=false;
     if(this.lang!==lang){this.cancelTurn();this.lang=lang;this.render();}
+    else if(returning)this.playVisibleVideo();
     this.outfit=outfit;this.locked=locked;
     const button=this.panel.querySelector('[data-teacup-outfit]');
     if(button){
@@ -186,7 +265,26 @@ export class CollectionViewer {
   }
   stopMedia(root=this.panel){
     const video=root.querySelector('video');
-    if(video){video.pause();video.replaceChildren();video.removeAttribute('src');video.load();}
+    if(!video)return;
+    video.pause();
+    if(journalVideos.get(video.dataset.journalClip)===video){video.currentTime=0;return;}
+    video.replaceChildren();video.removeAttribute('src');video.load();
+  }
+  playVisibleVideo(){
+    let video=this.panel.querySelector('video');
+    if(this.layer.hidden||!video)return;
+    const id=this.items[this.index].id;
+    const prepared=journalVideos.get(id);
+    if(prepared&&prepared!==video){
+      prepared.dataset.journalClip=id;prepared.poster=video.poster;
+      prepared.setAttribute('aria-label',video.getAttribute('aria-label'));
+      video.replaceWith(prepared);video=prepared;
+    }else if(!video.firstElementChild)setJournalSources(video,id);
+    video.muted=true;
+    video.play().catch(()=>{
+      const play=video.closest('figure')?.querySelector('[data-play-film]');
+      if(play)play.hidden=false;
+    });
   }
   initialPoses(){if(this.object?.kind==='book')return [[-.52,-.15]];return [[-.28,-.04]];}
   cancelTurn(){
@@ -277,6 +375,7 @@ export class CollectionViewer {
     const queued=turn.queued;
     this.cancelTurn();
     if(queued%this.items.length)this.step(queued);
+    else this.playVisibleVideo();
   }
   counter(){
     return (this.index+1)+' / '+this.items.length+'<span class="sr-only"> · '+this.items[this.index].name[this.lang]+'</span>';
@@ -288,7 +387,7 @@ export class CollectionViewer {
   mediaMarkup(item){
     const t=this.lang;
     const media=item.video
-      ? '<video tabindex="0" playsinline muted preload="auto" poster="'+asset(item.id+'-poster')+'" aria-label="'+item.name[t]+'"><source src="'+asset(item.id,'webm')+'" type="video/webm"><source src="'+asset(item.id,'mp4')+'" type="video/mp4"></video><button type="button" data-play-film aria-label="'+labels.playFilm[t]+'">▶</button>'
+      ? '<video tabindex="0" playsinline muted preload="none" poster="'+asset(item.id+'-poster')+'" aria-label="'+item.name[t]+'"></video><button type="button" data-play-film hidden aria-label="'+labels.playFilm[t]+'">▶</button>'
       : '<img alt="'+item.name[t]+'" src="'+asset(item.id)+'">';
     return media+'<figcaption>'+labels[item.mediaLabel||(item.video?'film':'photograph')][t]+' · '+item.name[t]+'</figcaption>';
   }
@@ -302,7 +401,8 @@ export class CollectionViewer {
     let content='<canvas aria-hidden="true"></canvas>';
     if(kind==='book'){
       const paper='<i class="paper-edge"></i>';
-      content='<div class="book-volume" aria-hidden="true"><div class="book-cover front" style="background-image:url('+asset(item.texture)+')"></div><div class="book-cover rear" style="background-image:url('+asset(item.back)+')"></div><i class="book-spine" style="background-image:url('+asset(item.back)+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i><i class="book-ribbon"></i></div>';
+      const [yaw,pitch]=this.poses[index];
+      content='<div class="book-volume" aria-hidden="true" style="transform:rotateX('+pitch+'rad) rotateY('+yaw+'rad)"><div class="book-cover front" style="background-image:url('+asset(item.texture)+')"></div><div class="book-cover rear" style="background-image:url('+asset(item.back)+')"></div><i class="book-spine" style="background-image:url('+asset(item.back)+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i><i class="book-ribbon"></i></div>';
     }
     const starlight=kind==='dress'?'<span class="dress-starlight" aria-hidden="true"><i></i><i></i><i></i><i></i></span>':'';
     return '<figure class="object-figure">'+starlight+'<div class="object-turntable" data-view="'+index+'" tabindex="0" role="group" aria-label="'+item.name[t]+' · '+caption+'" aria-describedby="collection-rotation">'+content+'</div>'+'</figure>';
@@ -332,14 +432,12 @@ export class CollectionViewer {
     panel.dataset.collection=kind;
     panel.dataset.item=item.id;
     panel.innerHTML='<div class="collection-head"><div><span class="collection-category">'+category+'</span><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div><button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'">×</button></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+footAction+nav+'</div>';
-    const video=panel.querySelector('video');
-    if(video&&!this.layer.hidden){
-      video.muted=true;
-      video.play().catch(()=>{/* The accessible play button remains available. */});
-    }
+    if(!this.turn)this.playVisibleVideo();
     this.views=[...panel.querySelectorAll('[data-view]')];
-    this.views.forEach(view=>this.observer.observe(view));
-    this.queuePaint();
+    if(kind==='dress'){
+      this.views.forEach(view=>this.observer.observe(view));
+      this.queuePaint();
+    }
     if(focus)panel.querySelector('['+focus.name+'="'+CSS.escape(focus.value)+'"]')?.focus({preventScroll:true});
   }
   queuePaint(){

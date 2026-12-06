@@ -20,7 +20,7 @@ export class CastlePrologue {
   if(state.state==='finished'||state.state==='fallback')this.progress=0;
   const visible=drawing&&state.active&&state.frames>0&&state.duration>0&&Number.isFinite(state.duration)
     &&(state.state==='playing'||state.state==='waiting');
-  this.root.hidden=!visible;
+  if(this.root.hidden===visible)this.root.hidden=!visible;
   if(!visible)return;
   if(this.root.lang!==lang){
    const copy=castlePrologue[lang];
@@ -40,8 +40,9 @@ export class CastlePrologue {
   this.lines[0].style.opacity=String(1-second);
   this.lines[1].style.opacity=String(second);
   this.root.style.opacity=String(Math.min(clamp(progress/.035),clamp((1-progress)/.045)));
-  const point=scene.projectPagePoint(480,550);
-  const edge=scene.projectPagePoint(890,550);
+  if(this.layout===scene.layout)return;
+  this.layout=scene.layout;
+  const project=scene.pageProjection(),point=project([480,550]),edge=project([890,550]);
   const halfWidth=Math.min(Math.abs(edge.x-point.x),point.x,scene.width-point.x);
   this.root.style.setProperty('--verse-width',Math.max(1,halfWidth*2)+'px');
   this.root.style.left=point.x+'px';

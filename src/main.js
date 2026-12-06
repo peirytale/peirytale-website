@@ -94,13 +94,22 @@ function positionFallback(){
 }
 const castleHit=document.createElement('button');
 castleHit.id='castle-enter';castleHit.hidden=true;castleHit.dataset.action='castle-enter';app.querySelector('.stage').append(castleHit);
-let announcedAdventure='idle';
+let announcedAdventure='idle',castleHitProjection;
 function syncAdventureUI(state){
  if(!scene)return;
- if(state){canvas.dataset.adventureState=state.state;canvas.dataset.adventureTime=state.time.toFixed(3);refreshChapter();if(state.state!==announcedAdventure){announcedAdventure=state.state;const message={approaching:'running',pushing:'pushing',lit:'lit'}[state.state];if(message)document.querySelector('#announcement').textContent=adventureCopy[lang][message];}}
+ if(state){
+  canvas.dataset.adventureState=state.state;
+  canvas.dataset.adventureTime=state.time.toFixed(3);
+  if(state.state===announcedAdventure)return;
+  announcedAdventure=state.state;
+  refreshChapter();
+  const message={approaching:'running',pushing:'pushing',lit:'lit'}[state.state];
+  if(message)document.querySelector('#announcement').textContent=adventureCopy[lang][message];
+ }
  const visible=startupReady&&index===4&&!turning&&!contents&&!playing&&canvas.dataset.rigHandoff==='complete';
- castleHit.hidden=!visible||!adventure?.loaded||chapter?.mode!=='castle';castleHit.disabled=adventure?.state!=='idle';castleHit.setAttribute('aria-label',adventureCopy[lang].enter);
- if(visible){const points=adventureConfig.hitPolygon.map(p=>scene.projectPagePoint(...p)),xs=points.map(p=>p.x),ys=points.map(p=>p.y),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top;Object.assign(castleHit.style,{left:`${left}px`,top:`${top}px`,width:`${w}px`,height:`${h}px`,clipPath:`polygon(${points.map(p=>`${(p.x-left)/w*100}% ${(p.y-top)/h*100}%`).join(',')})`});}
+ if(visible&&!quiet&&!adventure?.approachReady)prepareGate();
+ castleHit.hidden=!visible||(!quiet&&!adventure?.approachReady)||!adventure?.loaded||chapter?.mode!=='castle';castleHit.disabled=adventure?.state!=='idle';castleHit.setAttribute('aria-label',adventureCopy[lang].enter);
+ if(visible&&castleHitProjection!==scene.layout){castleHitProjection=scene.layout;const points=adventureConfig.hitPolygon.map(scene.pageProjection()),xs=points.map(p=>p.x),ys=points.map(p=>p.y),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top;Object.assign(castleHit.style,{left:`${left}px`,top:`${top}px`,width:`${w}px`,height:`${h}px`,clipPath:`polygon(${points.map(p=>`${(p.x-left)/w*100}% ${(p.y-top)/h*100}%`).join(',')})`});}
 }
 function refreshChapter(){workshopUI?.positionGuide();if(scene&&chapter&&scene.pageFilm===chapter)scene.updatePageFilmMaps();}
 function workshopVisible(){return startupReady&&!turning&&!contents&&!playing&&(index===5||index===4&&chapter?.mode==='castle');}
@@ -122,7 +131,7 @@ function syncWorkshopUI(state){
  }
  refreshChapter();syncAdventureUI();workshopUI?.sync(workshopVisible());
 }
-castleHit.addEventListener('click',()=>{if(adventure?.start())refreshChapter();});
+castleHit.addEventListener('click',()=>adventure?.start());
 canvas.addEventListener('bookresize',()=>{syncAdventureUI();workshopUI?.position();});
 ui.style.setProperty('--printed-label-top',`${pageTypography.layout.labelY/1408*100}%`);ui.style.setProperty('--printed-heading-top',`${pageTypography.layout.headingY/1408*100}%`);ui.style.setProperty('--printed-center',`${pageTypography.layout.x/1024*100}%`);
 ui.style.setProperty('--cover-image',`url("${import.meta.env.BASE_URL}assets/storybook-cover.webp")`);
@@ -137,7 +146,12 @@ function updateMusic(state){
 function forwardLocked(){return index===4&&Boolean(scene)&&!quiet&&(!film||!film.complete);}
 function syncNavigation(){const next=ui.querySelector('[data-action=next]');if(next)next.disabled=turning||forwardLocked();canvas.dataset.nextLocked=String(forwardLocked());}
 function advance(){if(!forwardLocked())go(targetIndex===5?-1:targetIndex+1);}
-function prepareRig(){
+let prioritizeRig;
+let rigDemanded=false;
+const rigDemand=new Promise(resolve=>{prioritizeRig=resolve;});
+const rigIdle=()=>rigDemanded?Promise.resolve():Promise.race([idle(),rigDemand]);
+function prepareRig(background=false){
+ if(!background){rigDemanded=true;prioritizeRig();}
  rigPromise??=Promise.all([
   import('./castle-rig/controller.js'),import('./castle-adventure/controller.js'),
   import('./workshop/chapter.js'),import('./workshop/ui.js')
@@ -149,9 +163,13 @@ function prepareRig(){
   if(rigTest){window.__peiryCastleRig=rig;window.__peiryBook=scene;}
   const names=[adventureConfig.atlas,adventureConfig.flowAtlas,adventureConfig.repairAtlas,adventureConfig.runAtlas];
   const images=await Promise.all(names.map(name=>loader.load(name)));
+  await rigIdle();
+  if(loader.abort.signal.aborted)throw loader.abort.signal.reason;
   adventure=new CastleAdventure(rig,syncAdventureUI,...images);
   if(rigTest)window.__peiryCastleAdventure=adventure;
   await adventure.ready;
+  await rigIdle();
+  if(loader.abort.signal.aborted)throw loader.abort.signal.reason;
   adventure.guide.prepareSources();
   chapter=new WorkshopChapter(adventure,loader,syncWorkshopUI,refreshChapter);
   workshopUI=new WorkshopUI(app.querySelector('.stage'),scene,chapter,()=>lang,text=>document.querySelector('#announcement').textContent=text);
@@ -165,10 +183,20 @@ function prepareRig(){
  });
  return rigPromise;
 }
-async function prepareCastleArt(){
- await prepareRig();
+async function prepareCastleArt(background=false){
+ await prepareRig(background);
  await rig.ready;
  adventure.material.uniforms.doorMasks.value=rig.masks;
+ prepareGate();
+}
+function prepareGate(){
+ const a=adventure;
+ const canWarm=()=>!a.disposed&&a.state==='idle'&&!a.renderer.getContext().isContextLost()&&chapter?.mode==='castle'&&chapter.actor.state==='hidden';
+ if(!a?.loaded||a.approachReady||a.approachPreparation||!canWarm())return;
+ a.prepareApproach(canWarm).then(ready=>{if(ready)syncAdventureUI();}).catch(error=>{
+  console.warn('Castle preload unavailable.',error.message);
+  if(!a.disposed){a.approachReady=true;syncAdventureUI();}
+ });
 }
 let returnArt;
 function prepareReturn(){
@@ -182,7 +210,9 @@ async function handoffRig(){
  try{await Promise.all([prepareCastleArt(),film.ready]);if(intent!==handoffIntent||rig.disposed||film.disposed)return;film.tick();await rig.capture(film.texture);if(intent!==handoffIntent)return;
  // Let the existing completion glints finish before the local-only loop starts.
  const canAttach=await new Promise(resolve=>{const settled=()=>{if(intent!==handoffIntent||rig.disposed||film.disposed){resolve(false);return;}if(index===4&&!turning&&!contents&&!playing&&scene.bindingMotion==='open'&&!scene.animation&&(!scene.completion||quiet)){resolve(true);return;}requestAnimationFrame(settled);};requestAnimationFrame(settled);});if(!canAttach)return;
- if(rig.disposed||film.disposed)return;scene.attachPageFilm(chapter);rig.resume();chapter.setActive(startupReady&&index===4&&!turning&&!contents&&!playing,quiet);canvas.dataset.rigHandoff='complete';syncAdventureUI();
+ // Finish the already scheduled uploads before putting the flag loop on screen.
+ if(!quiet)await adventure.approachPreparation?.catch(()=>false);
+ if(intent!==handoffIntent||rig.disposed||film.disposed)return;scene.attachPageFilm(chapter);rig.resume();chapter.setActive(startupReady&&index===4&&!turning&&!contents&&!playing,quiet);canvas.dataset.rigHandoff='complete';syncAdventureUI();
  }catch(error){rigHandoff=false;console.warn('Local castle animation unavailable; keeping completed artwork.',error.message);}
 }
 function filmState(state){
@@ -307,7 +337,12 @@ async function intro(){
  if(quiet||!scene){await move(2,{immediate:true});return;}
  const id=++run;playing=true;
  await move(0);if(id!==run)return;
- if(!await hold(sequence.firstPause,id))return;
+ const firstPause=hold(sequence.firstPause,id);
+ const title=copy[lang].chapters[2];
+ // Prepare the title and its curl while the open endpapers are resting.
+ scene.renderer.initTexture(scene.texture(title.right,title,lang));
+ scene.preparePageCurl();
+ if(!await firstPause)return;
  await move(1);if(id!==run)return;
  if(!await hold(sequence.mixedPause,id))return;
  turning=true;targetIndex=2;render();await scene.riffle(copy[lang].chapters[2],2,lang,sequence.riffling);if(id!==run)return;
@@ -418,7 +453,7 @@ const loading=document.querySelector('#loading-screen'),retry=document.querySele
 document.querySelector('#loading-title').textContent=loadingText.title;document.querySelector('#loading-detail').textContent=loadingText.detail;retry.textContent=loadingText.retry;ui.inert=true;coverCopy.inert=true;render();
 let drawing;
 function prepareDrawing(){
- drawing??=Promise.all([loader.prepareVideo().then(video=>{
+ drawing??=Promise.all([loader.prepareVideo(!startupReady).then(video=>{
   preloadedVideo=video;
   if(film&&!film.sourceAssigned){
    film.preloaded=video;
@@ -427,25 +462,39 @@ function prepareDrawing(){
  }),music.prepareContext()&&music.loadPencil()]).catch(error=>{drawing=null;throw error;});
  return drawing;
 }
-setAnimationProbe(()=>turning||playing||film?.nativePlaying||scene?.completion||scene?.framing||chapter?.actor.motion||chapter?.actor.change||
- (adventure?.active&&adventure.state!=='idle')||document.querySelector('.collection-layer:not([hidden])'));
+setAnimationProbe(()=>turning||playing||film?.nativePlaying||scene?.completion||scene?.framing||
+ ['waiting','curling','pulse'].includes(canvas.dataset.pageHint)||chapter?.actor.motion||chapter?.actor.change||
+ ['turning','revealing'].includes(chapter?.mode)||
+ (adventure?.active&&adventure.state!=='idle'&&(adventure.state!=='lit'||chapter?.workshop.loaded))||
+ document.querySelector('.collection-layer:not([hidden])'));
 async function warmStory(){
  const signal=loader.abort.signal;
  // Let the requested spread paint before any speculative request starts.
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  if(signal.aborted)return;
- import('./workshop/collection-viewer.js').then(m=>m.warmCollections(signal)).catch(console.warn);
- if(!scene)return;
- if(!quiet&&!film?.complete)prepareDrawing().then(()=>loader.warmAlternate()).catch(console.warn);
- loader.startStage('castlePlaying');
- if(index===5)prepareReturn().catch(console.warn);
- // Start slicing the shared character atlas in a worker independently of GPU
- // preparation. A reader can reach the door before the GPU queue is drained.
- prepareRig().then(async()=>{
+ const warmFarAssets=async()=>{
+  const warmCollections=()=>import('./workshop/collection-viewer.js').then(m=>m.warmCollections(signal)).catch(console.warn);
+  const workshopEntry=index===5||!scene;
+  if(workshopEntry)warmCollections();
+  // Leave a short opportunity for input before starting work for distant
+  // chapters. Foreground navigation can request any of these immediately.
+  await new Promise(resolve=>setTimeout(resolve,400));
+  if(signal.aborted)return;
   await idle();
-  if(!signal.aborted)await chapter.prepare();
- }).catch(console.warn);
-
+  if(signal.aborted)return;
+  if(!workshopEntry)warmCollections();
+  if(scene){
+   if(!quiet&&!film?.complete)prepareDrawing().then(()=>loader.warmAlternate()).catch(console.warn);
+   loader.startStage('castlePlaying');
+   if(index===5)prepareReturn().catch(console.warn);
+   prepareRig(true).then(async()=>{
+    await idle();
+    if(!signal.aborted)await chapter.prepare(true);
+   }).catch(console.warn);
+  }
+ };
+ warmFarAssets().catch(console.warn);
+ if(!scene)return;
  // Re-evaluate distance after each yield so navigation changes the order.
  const pending=new Set(copy[lang].chapters.map((_,i)=>i));
  while(pending.size){
@@ -457,11 +506,12 @@ async function warmStory(){
   const page=copy[lang].chapters[i];
   scene.renderer.initTexture(scene.texture(page.left));
   scene.renderer.initTexture(scene.texture(page.right,page,lang));
+  if(i===2&&index<2&&!quiet)scene.preparePageCurl();
   if(i===4)syncFilm(true).then(()=>film.ready).catch(console.warn);
  }
  await idle();
  if(signal.aborted)return;
- await prepareCastleArt();
+ await prepareCastleArt(true);
  await idle();
  if(!signal.aborted)await chapter.warmTransitions();
 }
@@ -482,6 +532,7 @@ async function prepareStory(){
  directWorkshop=location.hash==='#workshop';
  if(location.hash&&location.hash!=='#cover')await go(chapterIndex(lang,location.hash),{immediate:true});
  if(directWorkshop&&scene&&!chapter?.workshop.loaded){document.querySelector('#loading-detail').textContent=loadingText.error;retry.hidden=false;return;}
+ if(!quiet&&(index===2||index===3))scene?.preparePageCurl();
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  document.querySelector('#loading-progress').value=100;music.setEnabled(true);
  loading.classList.add('leaving');

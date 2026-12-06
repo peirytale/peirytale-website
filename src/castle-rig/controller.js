@@ -4,6 +4,21 @@ import {quadVertex,copyFragment,finalFragment,recessFragment,meshVertex,meshFrag
 const asset=name=>`${import.meta.env.BASE_URL}assets/castle-rig-${name}.webp`;
 const ease=x=>{x=THREE.MathUtils.clamp(x,0,1);return x*x*x*(x*(x*6-15)+10);};
 function loopDoor(seconds){const period=config.doorPeriod??config.period,p=((seconds%period)+period)%period/period,{start,end,ramp}=config.doorTiming;if(p<start||p>=end)return 0;const u=(p-start)/(end-start);return config.doorAngle*Math.sin(Math.PI*u)*ease(u/ramp)*ease((1-u)/ramp);}
+// The regions consist of whole output pixels. Tessellate them into a
+// single draw while retaining full-page UVs for each rectangle.
+function regionGeometry(regions,w,h){
+ const positions=[],uvs=[];
+ for(const {x,y,z:width,w:height} of regions){
+  const left=x/w,right=(x+width)/w,bottom=y/h,top=(y+height)/h;
+  for(const [u,v] of [[left,bottom],[right,bottom],[left,top],[left,top],[right,bottom],[right,top]]){
+   positions.push(u*2-1,v*2-1,0);uvs.push(u,v);
+  }
+ }
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+ return geometry;
+}
 // All time is absolute phase or an explicit frozen time. No integrated physics,
 // accumulated mesh transforms, frame sequences or video element exist here.
 export class CastleRig{
@@ -15,7 +30,7 @@ export class CastleRig{
   for(const target of [this.paint,this.target,this.restPaint,this.baseTarget]){target.texture.colorSpace=THREE.NoColorSpace;target.texture.generateMipmaps=false;}
   this.regions=config.parts.map(part=>{const pad=part.kind==='flag'?config.flagPadding+2:12,xs=part.polygon.map(p=>p[0]*w/config.size[0]),ys=part.polygon.map(p=>p[1]*h/config.size[1]),x=Math.max(0,Math.floor(Math.min(...xs))-pad),top=Math.max(0,Math.floor(Math.min(...ys))-pad),right=Math.min(w,Math.ceil(Math.max(...xs))+pad+1),bottom=Math.min(h,Math.ceil(Math.max(...ys))+pad+1);return new THREE.Vector4(x,h-bottom,right-x,bottom-top);});
   const spill=config.doorLight.spill.rect;this.regions.push(new THREE.Vector4(spill[0]-2,h-spill[3]-2,spill[2]-spill[0]+5,spill[3]-spill[1]+5));
-  this.quad=new THREE.PlaneGeometry(2,2);
+  this.quad=new THREE.PlaneGeometry(2,2);this.regionQuads=regionGeometry(this.regions,w,h);
  }
  get ready(){
   this.loading??=this.loadArtwork().catch(error=>{this.loading=null;throw error;});
@@ -26,23 +41,37 @@ export class CastleRig{
   return Promise.all(['source','repair','masks','footprint'].map(async name=>{const t=await data.loadAsync(asset(name));t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;return t;})).then(textures=>{
    if(this.disposed){textures.forEach(t=>t.dispose());return;}
    [this.base,this.repair,this.masks,this.footprint]=textures;
-   this.backMaterial=new THREE.ShaderMaterial({uniforms:{image:{value:this.repair},masks:{value:this.masks},pageSize:{value:new THREE.Vector2(...config.size)},lightCenter:{value:new THREE.Vector2(...config.doorLight.center)},lightSpread:{value:new THREE.Vector2(...config.doorLight.spread)},lightColor:{value:new THREE.Vector3(...config.doorLight.color.map(c=>c/255))},glow:{value:0},rightGlow:{value:0}},vertexShader:quadVertex,fragmentShader:recessFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.quad,this.backMaterial));
+   this.backMaterial=new THREE.ShaderMaterial({uniforms:{image:{value:this.repair},masks:{value:this.masks},pageSize:{value:new THREE.Vector2(...config.size)},lightCenter:{value:new THREE.Vector2(...config.doorLight.center)},lightSpread:{value:new THREE.Vector2(...config.doorLight.spread)},lightColor:{value:new THREE.Vector3(...config.doorLight.color.map(c=>c/255))},glow:{value:0},rightGlow:{value:0}},vertexShader:quadVertex,fragmentShader:recessFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.recess=new THREE.Mesh(this.quad,this.backMaterial);this.scene.add(this.recess);
    this.parts=config.parts.map(part=>this.makePart(part));this.parts.forEach(mesh=>this.scene.add(mesh));this.sides=[];this.makeDoorEdge(3);this.makeDoorEdge(4);this.side=this.sides[0];
-   this.finalMaterial=new THREE.ShaderMaterial({uniforms:{base:{value:this.base},paint:{value:this.paint.texture},restPaint:{value:this.restPaint.texture},footprint:{value:this.footprint},restored:{value:true},sourceSize:{value:new THREE.Vector2(...config.sourceSize)},spillAmount:{value:0},seamX:{value:config.doorSeam*.8},hingeX:{value:config.parts[3].root*.8},opening:{value:0},perspective:{value:config.perspective*.8},footY:{value:config.doorLight.spill.footY},spillLength:{value:config.doorLight.spill.length},spillStrength:{value:config.doorLight.spill.strength},spillColor:{value:new THREE.Vector3(...config.doorLight.spill.color.map(c=>c/255))}},vertexShader:quadVertex,fragmentShader:finalFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.finalScene.add(new THREE.Mesh(this.quad,this.finalMaterial));this.captureRest();this.draw();this.emit();
+   this.finalMaterial=new THREE.ShaderMaterial({uniforms:{base:{value:this.base},paint:{value:this.paint.texture},restPaint:{value:this.restPaint.texture},footprint:{value:this.footprint},restored:{value:true},sourceSize:{value:new THREE.Vector2(...config.sourceSize)},spillAmount:{value:0},seamX:{value:config.doorSeam*.8},hingeX:{value:config.parts[3].root*.8},opening:{value:0},perspective:{value:config.perspective*.8},footY:{value:config.doorLight.spill.footY},spillLength:{value:config.doorLight.spill.length},spillStrength:{value:config.doorLight.spill.strength},spillColor:{value:new THREE.Vector3(...config.doorLight.spill.color.map(c=>c/255))}},vertexShader:quadVertex,fragmentShader:finalFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.finalQuad=new THREE.Mesh(this.quad,this.finalMaterial);this.finalScene.add(this.finalQuad);this.captureRest();this.draw();this.emit();
   });
  }
  // Capture the exact final decoded/composited frame. No re-encoding or endpoint swap.
  async capture(texture){
   const generation=this.captureGeneration=(this.captureGeneration||0)+1;
   const r=this.renderer,target=r.getRenderTarget(),auto=r.autoClear;
-  const material=new THREE.ShaderMaterial({uniforms:{image:{value:texture}},vertexShader:quadVertex,fragmentShader:copyFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});const scene=new THREE.Scene();scene.add(new THREE.Mesh(this.quad,material));
-  try{r.autoClear=true;r.setRenderTarget(this.baseTarget);r.render(scene,this.camera);}finally{r.setRenderTarget(target);r.autoClear=auto;material.dispose();}
+  this.copySource(texture,r,target,auto);
   const [w,h]=config.sourceSize,bytes=new Uint8Array(w*h*4);
   // Keep the CPU copy for context restoration without fencing the final sparkle.
   await r.readRenderTargetPixelsAsync(this.baseTarget,0,0,w,h,bytes);
   if(this.disposed||generation!==this.captureGeneration)return;
-  this.nativeSource?.dispose();this.nativeSource=new THREE.DataTexture(bytes,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);this.nativeSource.colorSpace=THREE.NoColorSpace;this.nativeSource.minFilter=this.nativeSource.magFilter=THREE.LinearFilter;this.nativeSource.generateMipmaps=false;this.nativeSource.needsUpdate=true;this.finalMaterial.uniforms.base.value=this.nativeSource;
-  this.parts.forEach(m=>m.material.uniforms.source.value=this.nativeSource);this.sides.forEach(m=>m.material.uniforms.source.value=this.nativeSource);this.captureRest();this.needsBase=true;this.stop();
+  this.nativeSource?.dispose();this.nativeSource=new THREE.DataTexture(bytes,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);this.nativeSource.colorSpace=THREE.NoColorSpace;this.nativeSource.minFilter=this.nativeSource.magFilter=THREE.LinearFilter;this.nativeSource.generateMipmaps=false;this.nativeSource.needsUpdate=true;
+  // The copied frame is already in GPU memory. Keep the readback only for
+  // context restoration, avoiding an immediate upload of the same pixels.
+  const source=this.baseTarget.texture;
+  this.finalMaterial.uniforms.base.value=source;
+  this.parts.forEach(m=>m.material.uniforms.source.value=source);
+  this.sides.forEach(m=>m.material.uniforms.source.value=source);
+  this.captureRest();this.needsBase=true;this.stop();
+ }
+ copySource(texture,r=this.renderer,target=r.getRenderTarget(),auto=r.autoClear){
+  if(!this.copyMaterial){
+   this.copyMaterial=new THREE.ShaderMaterial({uniforms:{image:{value:null}},vertexShader:quadVertex,fragmentShader:copyFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});
+   this.copyScene=new THREE.Scene();this.copyScene.add(new THREE.Mesh(this.quad,this.copyMaterial));
+  }
+  this.copyMaterial.uniforms.image.value=texture;
+  try{r.autoClear=true;r.setRenderTarget(this.baseTarget);r.render(this.copyScene,this.camera);}
+  finally{r.setRenderTarget(target);r.autoClear=auto;this.copyMaterial.uniforms.image.value=null;}
  }
  get texture(){return this.target.texture;}
  makePart(part){
@@ -82,10 +111,16 @@ export class CastleRig{
    r.autoClear=true;
    if(restored||this.needsBase){this.target.scissorTest=false;r.setRenderTarget(this.target);this.finalMaterial.uniforms.restored.value=true;r.render(this.finalScene,this.camera);this.needsBase=false;}
    if(!restored){
-    this.paint.scissorTest=true;for(const region of this.regions){this.paint.scissor.copy(region);r.setRenderTarget(this.paint);r.render(this.scene,this.camera);}
-    this.target.scissorTest=true;this.finalMaterial.uniforms.restored.value=false;for(const region of this.regions){this.target.scissor.copy(region);r.setRenderTarget(this.target);r.render(this.finalScene,this.camera);}
+    // The opaque recess initializes every pixel the final pass will sample.
+    // Outside the regions, retain the previously copied castle artwork.
+    r.autoClear=false;
+    this.recess.geometry=this.regionQuads;
+    r.setRenderTarget(this.paint);r.render(this.scene,this.camera);
+    this.finalQuad.geometry=this.regionQuads;
+    this.finalMaterial.uniforms.restored.value=false;
+    r.setRenderTarget(this.target);r.render(this.finalScene,this.camera);
    }
-  }finally{r.setRenderTarget(target);r.autoClear=auto;}
+  }finally{this.recess.geometry=this.finalQuad.geometry=this.quad;r.setRenderTarget(target);r.autoClear=auto;}
   this.frames++;this.onFrame();
  }
  tick(){
@@ -111,6 +146,6 @@ export class CastleRig{
  }
  holdDoor(angle,{rightAngle=0}={}){this.cancelTransition();this.transitionTarget=THREE.MathUtils.clamp(angle,0,Math.PI/2);this.transitionRightTarget=THREE.MathUtils.clamp(rightAngle,0,Math.PI/2);this.mode='opened';this.manual=false;this.last=null;this.draw();}
  openFully(options={}){return this.moveDoorTo(Math.PI/2,{duration:2.4,rightAngle:Math.PI/2,...options});}
- restore(){if(this.disposed)return;if(this.nativeSource){this.nativeSource.needsUpdate=true;this.captureRest();}this.needsBase=true;this.draw();}
- dispose(){if(this.disposed)return;this.cancelTransition();this.disposed=true;this.abort.abort();this.parts?.forEach(m=>{m.geometry.dispose();m.material.dispose();});this.nativeSource?.dispose();this.sides?.forEach(m=>{m.geometry.dispose();m.material.dispose();});this.quad.dispose();this.backMaterial?.dispose();this.finalMaterial?.dispose();for(const t of [this.base,this.repair,this.masks,this.footprint])t?.dispose();this.paint.dispose();this.restPaint.dispose();this.baseTarget.dispose();this.target.dispose();}
+ restore(){if(this.disposed)return;if(this.nativeSource){this.nativeSource.needsUpdate=true;this.copySource(this.nativeSource);this.captureRest();}this.needsBase=true;this.draw();}
+ dispose(){if(this.disposed)return;this.cancelTransition();this.disposed=true;this.abort.abort();this.parts?.forEach(m=>{m.geometry.dispose();m.material.dispose();});this.nativeSource?.dispose();this.sides?.forEach(m=>{m.geometry.dispose();m.material.dispose();});this.quad.dispose();this.regionQuads.dispose();this.copyMaterial?.dispose();this.backMaterial?.dispose();this.finalMaterial?.dispose();for(const t of [this.base,this.repair,this.masks,this.footprint])t?.dispose();this.paint.dispose();this.restPaint.dispose();this.baseTarget.dispose();this.target.dispose();}
 }

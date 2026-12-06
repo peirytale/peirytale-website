@@ -7,11 +7,12 @@ const models=new Map();
 self.onmessage=({data:{ticket,id,ink,future,w,h,yaw,pitch}})=>{
  try{
   if(!models.has(id))models.set(id,{mesh:garment(id)});
+  if(ticket===undefined)return;
   const model=models.get(id);
   if(ink)model.ink=ink;
   const surface=renderDress(model.mesh,model.ink,future,w,h,yaw,pitch);
   if(!surface)throw Error('GPU unavailable');
   const frame=surface.transferToImageBitmap();
   self.postMessage({ticket,frame},[frame]);
- }catch{self.postMessage({ticket,frame:null});}
+ }catch{if(ticket!==undefined)self.postMessage({ticket,frame:null});}
 };

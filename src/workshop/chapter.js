@@ -14,10 +14,9 @@ export class WorkshopChapter{
  }
  async warmTransitions(){
   const a=this.adventure,r=a.renderer;
-  // Compile the doorway, reveal, shadow and outfit programs before their first
-  // visible frames. Submit one program group per idle turn without polling
+  // Compile the reveal, shadow and outfit programs before their first visible
+  // frames. Submit one program group per idle turn without polling
   // the driver for link completion during a subsequent animation.
-  r.compile(a.scene,a.camera);
   await idle();
   if(this.disposed)return;
   r.compile(this.scene,this.camera);
@@ -26,28 +25,27 @@ export class WorkshopChapter{
   r.compile(this.workshop.actorScene,this.workshop.camera);
   await idle();
   if(this.disposed)return;
-  // The two scenes share this target. Never replace a visible character.
-  if(this.mode==='castle'&&a.state==='idle'&&this.actor.state==='hidden'){
-   a.guide.drawArticulated(6,0,1);
-  }
+  if(this.mode==='castle'&&a.state==='idle'&&this.actor.state==='hidden')a.guide.drawArticulated(6,0,1);
  }
  get texture(){return ['workshop','prepared','returning'].includes(this.mode)?this.workshop.texture:this.mode==='revealing'?this.target.texture:this.adventure.texture;}
- prepare(){
+ prepare(background=false){
   if(this.workshop.loaded)return Promise.resolve();
-  if(this.preparation)return this.preparation;
+  if(this.preparation){if(!background)this.workshop.prioritizePreparation?.();return this.preparation;}
   this.error=null;
   this.preparing=true;
   this.emit();
-  this.preparation=this.prepareWorkshop();
+  this.preparation=this.prepareWorkshop(background);
   return this.preparation;
  }
- async prepareWorkshop(){
+ async prepareWorkshop(background){
   try{
-   await this.workshop.prepare();
+   await this.workshop.prepare(background);
    if(!this.disposed&&this.workshop.loaded){
-    // The room and current pose are enough to enter. Other directions can
-    // finish independently and are also available synchronously on demand.
-    this.actor.guide.prepareDirections(this.workshop.dressAtlas.image).catch(console.warn);
+    // Direct visitors start in this room and can move immediately after the
+    // entrance. Prepare its outfit geometry before releasing the loading screen.
+    const directions=this.actor.guide.prepareDirections(this.workshop.dressAtlas.image,!background);
+    if(background)directions.catch(console.warn);
+    else await directions.catch(console.warn);
    }
   }catch(error){
    this.error=error.message;
@@ -72,7 +70,7 @@ export class WorkshopChapter{
   const now=performance.now(),elapsed=this.last==null?0:Math.max(0,(now-this.last)/1000),dt=Math.min(.1,elapsed);this.last=now;
   if(this.mode==='returning')return this.adventure.tick();
   if(this.mode==='castle'){
-   if(this.adventure.state!=='idle'&&!this.workshop.loaded&&!this.preparing&&!this.error)this.prepare();
+   if(this.adventure.state!=='idle'&&!this.workshop.loaded&&!this.preparing&&!this.error)this.prepare(true);
    const changed=this.adventure.tick();
    if(this.adventure.state==='lit'&&(!this.adventure.manual||this.quiet)){this.time+=dt;if(this.time>=room.transition.hold||this.quiet){if(this.workshop.loaded){this.mode='turning';this.time=0;this.adventure.setActive(false,this.quiet);this.emit();this.onTurn?.();}else this.emit();}}
    else this.time=0;
@@ -84,7 +82,7 @@ export class WorkshopChapter{
   // shared active/visibility gate above already resets time during real pauses.
   const actorChanged=this.actor.tick(elapsed,this.quiet);return this.workshop.draw()||actorChanged;
  }
- blend(amount){const r=this.adventure.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.gold.value=this.adventure.texture;this.material.uniforms.reveal.value=amount;try{r.autoClear=true;r.setRenderTarget(this.target);r.render(this.scene,this.camera);}finally{r.setRenderTarget(previous);r.autoClear=auto;}this.onFrame();}
+ blend(amount){const r=this.adventure.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.gold.value=this.adventure.texture;this.material.uniforms.room.value=this.workshop.texture;this.material.uniforms.reveal.value=amount;try{r.autoClear=true;r.setRenderTarget(this.target);r.render(this.scene,this.camera);}finally{r.setRenderTarget(previous);r.autoClear=auto;}this.onFrame();}
  emit(){if(this.disposed)return;const state={mode:this.mode,directRequested:Boolean(this.directRequested),loading:this.preparing,error:this.error,waiting:this.adventure.state==='lit'&&this.mode==='castle',selected:this.workshop.selected,actorState:this.actor?.state||'hidden',actorTarget:this.actor?.target||null,dressed:Boolean(this.actor?.wearDress),changing:Boolean(this.actor?.change)},key=JSON.stringify(state);if(key===this.emission)return;this.emission=key;this.onState(state);}
  restore(){this.actor.restore();this.workshop.restore();if(this.mode==='revealing')this.blend(Math.min(1,this.time/room.transition.reveal));this.onFrame();}
  releaseGPU(){this.adventure.guide?.releaseGPU();this.actor.releaseGPU();this.workshop.releaseGPU();if(!this.adventure.renderer.getContext().isContextLost())return;this.geometry.dispose();this.material.dispose();this.target.dispose();}

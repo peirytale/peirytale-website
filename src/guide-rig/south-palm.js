@@ -2,12 +2,11 @@ import {Float32BufferAttribute,PlaneGeometry} from 'three';
 
 // The relaxed and curled paintings have the same wrist anchor. Corresponding
 // horizontal sections give the material a single outline as the fingers turn.
-function sections(ctx,column){
- const pixels=ctx.getImageData(column,0,32,56).data;
+function sections(pixels,column){
  const bounds=[];
  for(let y=0;y<56;y++){
   let left=32,right=-1;
-  for(let x=0;x<32;x++)if(pixels[(y*32+x)*4+3]>12){
+  for(let x=0;x<32;x++)if(pixels[(y*64+column+x)*4+3]>12){
    left=Math.min(left,x);right=x;
   }
   if(right>=left)bounds.push({y,left,right});
@@ -22,9 +21,12 @@ function sections(ctx,column){
 
 export function preparePaintedPalm(part,arm,atlas,profile){
  const image=document.createElement('canvas');image.width=64;image.height=56;
- const ctx=image.getContext('2d'),[x,y]=arm.hand.atlas;
+ // The two silhouettes need CPU alpha samples. Avoid a GPU readback during
+ // background preparation and read both halves in the same operation.
+ const ctx=image.getContext('2d',{willReadFrequently:true}),[x,y]=arm.hand.atlas;
  ctx.drawImage(atlas,x,y+64,64,56,0,0,64,56);
- const loose=sections(ctx,0),curled=sections(ctx,32);
+ const pixels=ctx.getImageData(0,0,64,56).data;
+ const loose=sections(pixels,0),curled=sections(pixels,32);
  if(!loose||!curled)return null;
  const geometry=new PlaneGeometry(1,1,2,24),uv=geometry.attributes.uv,otherUV=[];
  const openPoints=[],closedPoints=[];

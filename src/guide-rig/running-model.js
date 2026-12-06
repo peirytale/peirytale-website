@@ -32,26 +32,46 @@ export class RunningGuideRig extends GuideRig{
  prepareSources(){
   return this.preparedSources??=warmParts(this.parts);
  }
- async prepareDirections(dressImage){
+ async prepareDirections(dressImage,priority=false){
   await this.prepareSources();
   // Build one direction per idle turn while the workshop opens. Drawing here
   // would overwrite the live castle guide's shared render target.
+  const textures=[];
   for(const row of [6,5,7,4,0,3,1,2]){
    if(this.runViews.get(row)?.dress)continue;
-   await idle();
+   await idle(priority);
    if(this.disposed)return;
    const view=this.runViews.get(row)||this.prepareRun(row);
    if(!view.dress){
     view.dress=prepareTeacupParts(this,view,dressImage);
     for(const part of view.dress.meshes){
      part.mesh.visible=false;
-     this.renderer.initTexture(part.texture);
+     textures.push(part.texture);
     }
    }
   }
+  // Finish the directions before the individual uploads can monopolize the
+  // queue. A turn can then reuse its geometry even while uploads are pending.
+  this.warmDirectionTextures(textures).catch(console.warn);
+ }
+ async warmDirectionTextures(textures){
+  for(const texture of textures){
+   await idle();
+   if(this.disposed)return;
+   this.renderer.initTexture(texture);
+  }
  }
  part(def){const [ax,ay,w,h]=def.atlas,[x,y]=def.source,image=Object.assign(document.createElement('canvas'),{width:w,height:h});image.getContext('2d').drawImage(this.runImage,ax,ay,w,h,0,0,w,h);return {image,x,y};}
- joined(defs){const parts=defs.map(d=>this.part(d)),x=Math.min(...parts.map(p=>p.x)),y=Math.min(...parts.map(p=>p.y)),right=Math.max(...parts.map(p=>p.x+p.image.width)),bottom=Math.max(...parts.map(p=>p.y+p.image.height)),image=Object.assign(document.createElement('canvas'),{width:right-x,height:bottom-y}),ctx=image.getContext('2d');for(const p of parts)ctx.drawImage(p.image,p.x-x,p.y-y);return {image,x,y};}
+ joined(parts){
+  const x=Math.min(...parts.map(({source})=>source[0])),y=Math.min(...parts.map(({source})=>source[1]));
+  const right=Math.max(...parts.map(({source,atlas})=>source[0]+atlas[2]));
+  const bottom=Math.max(...parts.map(({source,atlas})=>source[1]+atlas[3]));
+  const image=Object.assign(document.createElement('canvas'),{width:right-x,height:bottom-y});
+  const ctx=image.getContext('2d');
+  // Crop into the joined layer directly instead of rasterizing each piece twice.
+  for(const {atlas:[sx,sy,w,h],source:[px,py]} of parts)ctx.drawImage(this.runImage,sx,sy,w,h,px-x,py-y,w,h);
+  return {image,x,y};
+ }
  prepareRun(row){
   const original=this.views.get(row)||super.prepare(row),record=metadata.views[row],group=original.group,meshes=[],add=(part,connected=false)=>{const p=this.makePart(part,connected);group.add(p.mesh);meshes.push(p);return p;},legs=record.legs.map(l=>({skin:add(this.joined([l.upper,l.lower,l.cap]),true),shoe:add(this.part(l.shoe))})),arms=record.arms.map(a=>({
    sleeve:add(row===2?this.part(a.upper):this.joined([a.upper,a.lower,a.cap]),true),

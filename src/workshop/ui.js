@@ -1,5 +1,5 @@
 import {ObjectHints} from './object-hints.js';
-import {CollectionViewer} from './collection-viewer.js';
+import {CollectionViewer,preloadCollectionEntry} from './collection-viewer.js';
 import {teacupCopy} from '../content/teacup-dress.js';
 import {objects,workshopCopy,toPage,room} from './layout.js';
 import {inside} from './navigation.js';
@@ -23,8 +23,22 @@ export class WorkshopUI{
   const selected=this.hits.find(({button})=>button.dataset.object===this.chapter.workshop.selected)?.button;
   (selected?.tabIndex===0?selected:this.root.querySelector('[data-floor]'))?.focus({preventScroll:true});
  }
- select(id,origin=null){const c=this.chapter,w=c.workshop;if(c.mode!=='workshop')return;this.description=false;this.viewer.clear();const request=w.beginInteraction(id,{onActivate:data=>{if(c.mode!=='workshop')return;this.description=true;const bounds=this.hitPlane.querySelector('[data-object="'+id+'"]').getBoundingClientRect();
- this.viewer.open(data,this.lang(),c.actor.wearDress,Boolean(c.actor.change),origin??{x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2});this.announce(workshopCopy[this.lang()].arrived+data.label[this.lang()]);this.render();}});if(!request)return;this.lastPlan=request.plan;this.render();const proceed=this.root.dispatchEvent(new CustomEvent('workshop:interact',{bubbles:true,cancelable:true,detail:request}));if(!proceed)return;if(w.actorAdapter?.moveTo){if(!c.quiet)this.announce(workshopCopy[this.lang()].moving+objects.find(o=>o.id===id).label[this.lang()]);Promise.resolve(w.actorAdapter.moveTo(request.plan,{signal:request.signal})).then(request.activate).catch(error=>{if(!request.signal.aborted)console.warn('Workshop approach interrupted.',error.message);});}else request.activate();}
+ select(id,origin=null){const c=this.chapter,w=c.workshop;if(c.mode!=='workshop')return;this.description=false;this.viewer.clear();const request=w.beginInteraction(id,{onActivate:data=>{
+  const present=()=>{
+   if(c.mode!=='workshop'||request.signal.aborted)return;
+   this.description=true;
+   if(!origin){
+    const bounds=this.hitPlane.querySelector('[data-object="'+id+'"]').getBoundingClientRect();
+    origin={x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2};
+   }
+   this.viewer.open(data,this.lang(),c.actor.wearDress,Boolean(c.actor.change),origin);
+   this.announce(workshopCopy[this.lang()].arrived+data.label[this.lang()]);this.render();
+  };
+  // Let the character's final WebGL frame submit before building the panel.
+  if(c.quiet)present();else requestAnimationFrame(present);
+ }});if(!request)return;
+ preloadCollectionEntry(request.kind,id,w.loader.abort.signal);
+ this.lastPlan=request.plan;this.render();const proceed=this.root.dispatchEvent(new CustomEvent('workshop:interact',{bubbles:true,cancelable:true,detail:request}));if(!proceed)return;if(w.actorAdapter?.moveTo){if(!c.quiet)this.announce(workshopCopy[this.lang()].moving+objects.find(o=>o.id===id).label[this.lang()]);Promise.resolve(w.actorAdapter.moveTo(request.plan,{signal:request.signal})).then(request.activate).catch(error=>{if(!request.signal.aborted)console.warn('Workshop approach interrupted.',error.message);});}else request.activate();}
  walk(point,keyboard=false){
   const c=this.chapter,w=c.workshop;if(c.mode!=='workshop'||!keyboard&&!inside(point,room.floor))return;
   this.description=false;this.viewer.clear();const t=workshopCopy[this.lang()],request=w.beginWalk(point,{onActivate:()=>{this.announce(workshopCopy[this.lang()].floorArrived);this.render();}});if(!request)return;
@@ -87,6 +101,7 @@ export class WorkshopUI{
   const origin=project([0,0]),right=project([1,0]),bottom=project([0,1]);
   const a=right.x-origin.x,b=right.y-origin.y,c=bottom.x-origin.x,d=bottom.y-origin.y;
   this.hitPlane.style.transform=`matrix(${a},${b},${c},${d},${origin.x-(portrait?0:left)},${origin.y-(portrait?0:top)})`;
+  this.guideProjection={origin,a,b,c,d};
   this.positionGuide(true);
   for(const {button,x,y,width,height} of this.hits){
    const minX=origin.x+a*x+c*y+Math.min(0,a*width)+Math.min(0,c*height);
@@ -114,8 +129,14 @@ export class WorkshopUI{
    button.dataset.bounds=key;
   }
   if(button.hidden)return;
-  const r=button.getBoundingClientRect(),stage=this.root.parentElement.getBoundingClientRect();
-  const visible=r.right>stage.left&&r.left<stage.right&&r.bottom>stage.top&&r.top<stage.bottom;
+  if(!this.guideProjection)return;
+  // Use the same affine projection as the hit plane. Reading DOM bounds here
+  // would force layout immediately after changing the guide and SVG mask.
+  const {origin,a,b,c,d}=this.guideProjection,[gx,gy,w,h]=bounds;
+  const minX=origin.x+a*gx+c*gy+Math.min(0,a*w)+Math.min(0,c*h);
+  const minY=origin.y+b*gx+d*gy+Math.min(0,b*w)+Math.min(0,d*h);
+  const visible=minX+Math.abs(a*w)+Math.abs(c*h)>0&&minX<this.book.width&&
+   minY+Math.abs(b*w)+Math.abs(d*h)>0&&minY<this.book.height;
   if(button.tabIndex!==Number(visible)-1)button.tabIndex=visible?0:-1;
  }
  dispose(){this.viewer.dispose();this.abort.abort();this.root.remove();}
