@@ -37,14 +37,32 @@ export class PageFilm{
   });
   return this.loading;
  }
- loadArtwork(){
-  const load=async name=>{const t=await new THREE.TextureLoader().loadAsync(asset(name));t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;return t;};
-  return Promise.all([load('blank.webp'),load('final.webp'),load('border.webp')]).then(([blank,final,border])=>{if(this.disposed){blank.dispose();final.dispose();border.dispose();return;}this.blank=blank;this.final=final;this.border=border;this.material.uniforms.ornament.value=border;this.copy(this.quiet||this.complete?final:blank);if(this.state==='loading'||this.state==='unavailable')this.state=this.complete?(this.finalState||'finished'):'ready';this.sync();this.emit();});
+ async loadImage(name){
+  const texture=await new THREE.TextureLoader().loadAsync(asset(name));
+  texture.colorSpace=THREE.NoColorSpace;texture.generateMipmaps=false;
+  return texture;
  }
- get texture(){return this.target.texture;}
+ get openingReady(){
+  this.opening??=this.loadImage('border.webp').then(border=>{
+   if(this.disposed){border.dispose();return;}
+   this.border=border;this.material.uniforms.ornament.value=border;
+   // Neutral pigment leaves just the fixed corner ink on the paper.
+   this.copy(this.neutral,false);
+  }).catch(error=>{this.opening=null;throw error;});
+  return this.opening;
+ }
+ loadArtwork(){
+  return Promise.all([this.loadImage('blank.webp'),this.loadImage('final.webp'),this.openingReady]).then(([blank,final])=>{
+   if(this.disposed){blank.dispose();final.dispose();return;}
+   this.blank=blank;this.final=final;this.copy(this.quiet||this.complete?final:blank);
+   if(this.state==='loading'||this.state==='unavailable')this.state=this.complete?(this.finalState||'finished'):'ready';
+   this.sync();this.emit();
+  });
+ }
+ get texture(){return this.border?this.target.texture:null;}
  emit(){this.onState({state:this.state,time:this.video.currentTime,duration:this.video.duration,active:this.active,frames:this.frames,source:this.sources[this.sourceIndex],generation:this.generation,recoveries:this.recoveries,presentedTime:this.lastPresentedTime??-1});}
  makeVideoTexture(){this.videoTexture?.dispose();this.videoTexture=new THREE.VideoTexture(this.video);this.videoTexture.colorSpace=THREE.NoColorSpace;this.videoTexture.minFilter=this.videoTexture.magFilter=THREE.LinearFilter;}
- copy(texture){const r=this.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.frame.value=texture;r.autoClear=true;r.setRenderTarget(this.target);r.render(this.copyScene,this.camera);r.setRenderTarget(previous);r.autoClear=auto;this.onFrame();}
+ copy(texture,notify=true){const r=this.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.frame.value=texture;r.autoClear=true;r.setRenderTarget(this.target);r.render(this.copyScene,this.camera);r.setRenderTarget(previous);r.autoClear=auto;if(notify)this.onFrame();}
  tick(){if(this.disposed||!this.pendingFrame||this.quiet||this.staticFinal||this.pendingSeek!==null||(!this.nativePlaying&&!this.finishedNaturally)||this.video.readyState<2)return false;this.pendingFrame=false;this.copy(this.videoTexture);this.frames++;this.emit();return true;}
  setActive(active,quiet=this.quiet,{retainComplete=false}={}){
   const resume=!retainComplete&&this.quiet&&!quiet&&this.complete&&!this.finishedNaturally&&this.finalState!=='fallback';this.active=active;
@@ -114,6 +132,6 @@ export class PageFilm{
   if(!this.triedAlternate){this.triedAlternate=true;this.sourceIndex=1-this.sourceIndex;this.reloads=0;this.assignSource(resume);this.sync();this.emit();}else this.showFinal('fallback');
  }
 
- restore(){if(this.complete&&this.final)this.copy(this.final);else if(this.video.readyState>=2){this.videoTexture.needsUpdate=true;this.copy(this.videoTexture);}else if(this.blank)this.copy(this.blank);}
+ restore(){if(this.complete&&this.final)this.copy(this.final);else if(this.video.readyState>=2){this.videoTexture.needsUpdate=true;this.copy(this.videoTexture);}else if(this.border)this.copy(this.blank||this.neutral);}
  dispose(){if(this.disposed)return;this.disposed=true;this.generation++;this.playWanted=false;clearTimeout(this.watchTimer);this.abort.abort();if(this.frameRequest)this.video.cancelVideoFrameCallback(this.frameRequest);this.video.pause();this.videoTexture.dispose();this.video.removeAttribute('src');this.video.load();this.video.remove();this.target.dispose();this.neutral.dispose();this.blank?.dispose();this.final?.dispose();this.border?.dispose();this.geometry.dispose();this.material.dispose();}
 }

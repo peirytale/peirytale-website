@@ -1,4 +1,4 @@
-import {room,toPage} from './layout.js';
+import {placeRackPoint,room,toPage} from './layout.js';
 
 // Smooth closed contour coordinates (source 1445×1088) for the four clickable
 // workshop groups: dresses, sewing machine, arched bookcase as a whole, and
@@ -9,7 +9,7 @@ const contours={
   [78,696],[124,712],[188,720],[256,712],[288,694],[294,660],[338,642],[374,626],
   [364,580],[342,516],[322,462],[326,418],[320,372],[306,374],[298,402],[266,402],
   [254,372],[238,376],[234,414],[198,402],[168,395],
- ],
+ ].map(placeRackPoint),
  machine:[
   [514,462],[524,439],[552,433],[614,436],[628,422],[648,423],[654,444],
   [672,460],[682,488],[680,540],[664,553],[592,544],[528,534],[515,516],[514,486],

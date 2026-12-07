@@ -362,12 +362,18 @@ export class BookScene{
   if(Boolean(this.hint)===enabled)return;
   if(!enabled){
    this.pendingCurl={page:this.page?.id,strength:this.hintStrength||0};this.hint=null;this.hintStrength=0;this.sheets[0].visible=false;
-   if(this.page){this.blocks[1].material[0].map=this.texture(this.page.right,this.page,this.lang);}
+   this.setPageHintUnderlay(false);
    this.canvas.dataset.pageHint='off';this.canvas.dataset.curlStrength='0.0000';this.renderer.shadowMap.needsUpdate=true;this.dirty=true;return;
   }
-  this.pendingCurl=null;this.hint={elapsed:0,started:null};this.hintStrength=0;this.canvas.dataset.pageHint='waiting';this.canvas.dataset.curlStrength='0.0000';
-  const sheet=this.sheets[0];sheet.material[0].map=this.texture(this.page.right,this.page,this.lang);sheet.material[1].map=this.texture('white');this.setFilmLayer(sheet.material[0],this.page.id,1);this.setFilmLayer(sheet.material[1],null,-1,true);
+  const revealed=this.page.id==='prologue'?'castle':null;
+  this.pendingCurl=null;this.hint={elapsed:0,started:null,revealed};this.hintStrength=0;this.canvas.dataset.pageHint='waiting';this.canvas.dataset.curlStrength='0.0000';
+  const sheet=this.sheets[0];sheet.material[0].map=this.texture(this.page.right,this.page,this.lang);sheet.material[1].map=this.texture('white');this.setFilmLayer(sheet.material[0],this.page.id,1);this.setFilmLayer(sheet.material[1],revealed,-1,true);
   sheet.geometry=this.curlGeometry;this.preparePageCurl();this.dirty=true;
+ }
+ setPageHintUnderlay(lifted){
+  const material=this.blocks[1].material[0];
+  material.map=lifted?this.texture('white'):this.texture(this.page.right,this.page,this.lang);
+  this.setFilmLayer(material,lifted?this.hint.revealed:this.page.id,1);
  }
  preparePageCurl(){
   const sheet=this.sheets[0],renderer=this.renderer;
@@ -399,7 +405,7 @@ export class BookScene{
    }
   }
   this.canvas.dataset.pageHint=state;this.canvas.dataset.hintElapsed=hint.elapsed.toFixed(1);
-  if(Math.abs(strength-this.hintStrength)>1e-6){this.hintStrength=strength;const sheet=this.sheets[0];sheet.visible=strength>0;this.blocks[1].material[0].map=strength>0?this.texture('white'):this.texture(this.page.right,this.page,this.lang);updateLeafGeometry(sheet.geometry,0,1,.009,strength);this.canvas.dataset.curlStrength=strength.toFixed(4);this.renderer.shadowMap.needsUpdate=true;this.dirty=true;}
+  if(Math.abs(strength-this.hintStrength)>1e-6){this.hintStrength=strength;const sheet=this.sheets[0],lifted=strength>0;if(sheet.visible!==lifted)this.setPageHintUnderlay(lifted);sheet.visible=lifted;updateLeafGeometry(sheet.geometry,0,1,.009,strength);this.canvas.dataset.curlStrength=strength.toFixed(4);this.renderer.shadowMap.needsUpdate=true;this.dirty=true;}
  }
  animate(duration,update,{linear=false,paint=true}={}){
   if(this.animation)throw Error('Book motion must be sequential');

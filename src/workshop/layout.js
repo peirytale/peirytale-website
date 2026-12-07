@@ -1,10 +1,21 @@
 import {teacupAssets} from '../content/teacup-dress.js';
+import rackPlacement from './rack-placement.json' with {type:'json'};
+
+export function placeRackPoint([x,y]){
+ const depth=(rackPlacement.anchorX-x)/rackPlacement.span;
+ return [x+depth*rackPlacement.nearShift[0],y+depth*rackPlacement.nearShift[1]];
+}
 // All coordinates refer to the owner's 1445 × 1088 drawing, not product sizes.
 // Geometry, visual slots, navigation and bilingual editorial copy stay separate.
 export const room={sourceSize:[1445,1088],crop:[42,42,1360,952],size:[960,672],
  assets:['workshop-source.webp','workshop-room.webp',teacupAssets.figure],transition:{hold:.28,turn:1.25,reveal:1.65},
  floor:[[90,804],[437,690],[768,712],[1070,774],[1352,847],[1352,972],[373,972]],
- obstacles:[[[436,690],[685,682],[756,722],[722,772],[474,784]],[[768,686],[1100,724],[1070,774],[768,735]],[[1068,752],[1373,799],[1352,847],[1068,800]]],
+ obstacles:[
+  [[57,790],[76,774],[117,785],[125,802],[120,811],[99,810],[62,804]].map(placeRackPoint), // Near rack base.
+  [[436,690],[685,682],[756,722],[722,772],[474,784]],
+  [[768,686],[1100,724],[1070,774],[768,735]],
+  [[1068,752],[1373,799],[1352,847],[1068,800]],
+ ],
  entry:[722,928],cell:16,
  surfaces:[
   {id:'left-wall',points:[[30,25,-330],[680,25,-330],[680,715,-120],[30,820,-120]]},
@@ -21,8 +32,8 @@ export const room={sourceSize:[1445,1088],crop:[42,42,1360,952],size:[960,672],
 };
 const item=(id,kind,zh,en,polygon,approach,depth=100,extra={})=>({id,kind,label:{'zh-TW':zh,en},polygon,approach,depth,thickness:kind==='book'?8:kind==='fabric'?12:kind==='machine'?23:3,visual:{asset:'workshop-source.webp',mapping:'source-projection'},...extra});
 export const objects=[
- item('dress-teacups','dress','茶杯圖案洋裝','Teacup dress',[[164,394],[185,394],[204,405],[232,418],[252,447],[253,469],[239,487],[220,487],[220,511],[242,561],[284,657],[291,687],[278,705],[237,715],[167,720],[103,706],[72,692],[77,667],[103,580],[130,514],[136,490],[112,491],[95,479],[92,453],[107,424],[136,411]], [320,777],110),
- item('dress-patchwork','dress','想像中的吊帶洋裝','The pinafore I imagined',[[238,375],[247,369],[255,373],[265,404],[305,402],[307,373],[318,367],[321,375],[319,403],[326,416],[321,456],[317,469],[331,493],[348,540],[367,599],[377,622],[365,634],[334,640],[307,643],[284,646],[270,603],[252,551],[228,499],[221,486],[240,484],[252,467],[253,452],[246,430],[235,411],[249,406]],[382,755],103),
+ item('dress-teacups','dress','茶杯圖案洋裝','Teacup dress',[[164,394],[185,394],[204,405],[232,418],[252,447],[253,469],[239,487],[220,487],[220,511],[242,561],[284,657],[291,687],[278,705],[237,715],[167,720],[103,706],[72,692],[77,667],[103,580],[130,514],[136,490],[112,491],[95,479],[92,453],[107,424],[136,411]].map(placeRackPoint),placeRackPoint([320,777]),110),
+ item('dress-patchwork','dress','想像中的吊帶洋裝','The pinafore I imagined',[[238,375],[247,369],[255,373],[265,404],[305,402],[307,373],[318,367],[321,375],[319,403],[326,416],[321,456],[317,469],[331,493],[348,540],[367,599],[377,622],[365,634],[334,640],[307,643],[284,646],[270,603],[252,551],[228,499],[221,486],[240,484],[252,467],[253,452],[246,430],[235,411],[249,406]].map(placeRackPoint),placeRackPoint([382,755]),103),
  item('sewing-machine','machine','裁縫機','Sewing machine',[[512,460],[517,444],[531,434],[576,435],[611,439],[625,444],[625,431],[627,423],[645,423],[650,430],[646,446],[648,449],[665,461],[678,482],[681,540],[667,553],[525,534],[518,522],[543,518],[548,499],[550,484],[526,482],[515,475]], [712,802],120),
  item('book-cakes','book','點心圖案書本','Cake-pattern book',[[809,259],[880,269],[879,378],[801,367]], [760,802],63),
  item('book-patchwork','book','拼布圖案書本','Patchwork book',[[897,264],[980,278],[974,385],[887,378]], [799,807],65),

@@ -254,6 +254,11 @@ async function syncFilm(warm=false){
  filmPromise??=import('./page-film/controller.js').then(({PageFilm})=>{film=new PageFilm(scene.renderer,()=>scene.dirty=true,filmState,preloadedVideo);scene.attachPageFilm(film);music.bind(film.video);if(filmTest){window.__peiryPageFilm=film;window.__peiryBook=scene;}film.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});return film;});
  await filmPromise;
 }
+let castlePeek;
+function prepareCastlePeek(){
+ castlePeek??=syncFilm(true).then(()=>film.openingReady).then(()=>scene.updatePageFilmMaps())
+  .catch(error=>{castlePeek=null;console.warn('Castle page preview unavailable.',error.message);});
+}
 canvas.addEventListener('webglcontextlost',()=>{film?.setActive(false);chapter?.setActive(false,quiet);chapter?.releaseGPU();});
 canvas.addEventListener('webglcontextrestored',()=>{film?.restore();rig?.restore();adventure?.restore();chapter?.restore();scene?.filmCompositor?.invalidate();if(scene){scene.renderer.shadowMap.needsUpdate=true;scene.dirty=true;}syncFilm();});
 window.addEventListener('pagehide',ev=>{if(ev.persisted){film?.setActive(false);chapter?.setActive(false,quiet);}else{film?.dispose();chapter?.dispose();workshopUI?.dispose();adventure?.dispose();rig?.dispose();music.dispose();loader.dispose();scene?.filmCompositor?.dispose();if(scene)cancelAnimationFrame(scene.frame);}});
@@ -264,6 +269,7 @@ function render(){
  document.documentElement.dataset.coverVisible=String(index<0&&!turning);
  openPrompt.innerHTML=`<span class="open-main"><span class="open-spark" aria-hidden="true">✦</span>${t.open}<span class="open-spark" aria-hidden="true">✦</span></span><span class="open-help">${t.openHelp}</span>`;openPrompt.disabled=!startupReady||index>=0||turning||contents;openPrompt.setAttribute('aria-hidden',String(openPrompt.disabled));
  syncFilm();
+ if(scene&&startupReady&&!quiet&&targetIndex===3)prepareCastlePeek();
  if(startupReady&&[4,5].includes(index)&&!scene)loader.startStage('castlePlaying');
  if(quiet)scene?.stopCompletionSparkle();
  scene?.setPageHint(startupReady&&!quiet&&!playing&&!turning&&!contents&&(index===2||index===3));
