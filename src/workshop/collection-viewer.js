@@ -1,5 +1,6 @@
 import {collections, journal, labels, shelf} from '../content/workshop-collection.js';
 import {teacupCopy} from '../content/teacup-dress.js';
+import {bookBookmarkMarkup} from './book-bookmark.js';
 import {paintGarment,preloadGarmentMesh,warmGarment} from './garment.js';
 import {objects} from './layout.js';
 import './collection-viewer.css';
@@ -406,7 +407,7 @@ export class CollectionViewer {
     if(kind==='book'){
       const paper='<i class="paper-edge"></i>';
       const [yaw,pitch]=this.poses[index];
-      content='<div class="book-volume" aria-hidden="true" style="transform:rotateX('+pitch+'rad) rotateY('+yaw+'rad)"><div class="book-cover front" style="background-image:url('+asset(item.texture)+')"></div><div class="book-cover rear" style="background-image:url('+asset(item.back)+')"></div><i class="book-spine" style="background-image:url('+asset(item.back)+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i><i class="book-ribbon"></i></div>';
+      content='<div class="book-volume" aria-hidden="true" style="transform:rotateX('+pitch+'rad) rotateY('+yaw+'rad)"><div class="book-cover front" style="background-image:url('+asset(item.texture)+')"></div><div class="book-cover rear" style="background-image:url('+asset(item.back)+')"></div><i class="book-spine" style="background-image:url('+asset(item.back)+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i>'+bookBookmarkMarkup(item,index)+'</div>';
     }
     const starlight=kind==='dress'?'<span class="dress-starlight" aria-hidden="true"><i></i><i></i><i></i><i></i></span>':'';
     const arrow=(direction,label)=>`<button type="button" class="object-rotate" data-rotate="${direction}" aria-label="${label[t]}"><svg viewBox="0 0 64 72" aria-hidden="true"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19m-8-8 9 9-12 3"/></svg></button>`;

@@ -30,17 +30,17 @@ export const dresses = [
 
 ];
 
-const notebook = (id, zh, en, source, back) => ({id, name:words(zh,en), texture:'cover-'+id, source, back});
+const notebook = (id, zh, en, source, back, marker) => ({id, name:words(zh,en), texture:'cover-'+id, source, back, marker});
 export const books = [
-  notebook('cake','藍底午茶','Tea on blue','Dey-Tr8gZ2A','swatch-tea-blue'),
-  notebook('quilt','草莓拼被','Strawberry patchwork','Dey-Tr8gZ2A','swatch-strawberry-quilt'),
-  notebook('rose','玫瑰花譜','Rose garden','Dey-Tr8gZ2A','swatch-blue-roses'),
-  notebook('lavender','淡紫小方格','Lavender keepsakes','Dey-Tr8gZ2A','swatch-lilac-labels'),
-  notebook('berry','草莓格窗','Strawberry windows','Dey-Tr8gZ2A','swatch-berry-windows'),
-  notebook('indigo','藍底花影','Indigo flowers','Dds5opChQXV','swatch-navy'),
-  notebook('cat','粉紫貓咪','Cats in lilac stripes','DdrD1YIBbNa','swatch-cats'),
-  notebook('red-quilt','紅白布拼圖','Red and cream patchwork','Dey-Tr8gZ2A','swatch-red-quilt'),
-  notebook('sweet-pea','粉紫午茶','Tea on lilac','DcIy8pjAUIJ','back-sweet-pea'),
+  notebook('cake','藍底午茶','Tea on blue','Dey-Tr8gZ2A','swatch-tea-blue',{ribbon:'#efb0c7',ribbonShade:'#d485a3',beads:['#f39a8e','#7ebdc2']}),
+  notebook('quilt','草莓拼被','Strawberry patchwork','Dey-Tr8gZ2A','swatch-strawberry-quilt',{ribbon:'#f0adc5',ribbonShade:'#d684a1',beads:['#d4da94','#ee8075']}),
+  notebook('rose','玫瑰花譜','Rose garden','Dey-Tr8gZ2A','swatch-blue-roses',{ribbon:'#f2b9cb',ribbonShade:'#d88fa7',beads:['#f19aa8','#88bce2']}),
+  notebook('lavender','淡紫小方格','Lavender keepsakes','Dey-Tr8gZ2A','swatch-lilac-labels',{ribbon:'#cfb2e0',ribbonShade:'#ae8bc4',beads:['#eed988','#b88ad8']}),
+  notebook('berry','草莓格窗','Strawberry windows','Dey-Tr8gZ2A','swatch-berry-windows',{ribbon:'#f0acc5',ribbonShade:'#d482a0',beads:['#89bde6','#ee8174']}),
+  notebook('indigo','藍底花影','Indigo flowers','Dds5opChQXV','swatch-navy',{ribbon:'#d0b6e2',ribbonShade:'#af8fc5',beads:['#86bae4','#ef9eb8']}),
+  notebook('cat','粉紫貓咪','Cats in lilac stripes','DdrD1YIBbNa','swatch-cats',{ribbon:'#d2b7e3',ribbonShade:'#b191c7',beads:['#86bae4','#ef9eb8']}),
+  notebook('red-quilt','紅白布拼圖','Red and cream patchwork','Dey-Tr8gZ2A','swatch-red-quilt',{ribbon:'#f2b8cb',ribbonShade:'#d68ea6',beads:['#dfe09c','#f0877d']}),
+  notebook('sweet-pea','粉紫午茶','Tea on lilac','DcIy8pjAUIJ','back-sweet-pea',{ribbon:'#d2b7e3',ribbonShade:'#b191c7',beads:['#8ac4c2','#bc92dc']}),
 ];
 // Each illustrated shelf hotspot opens the cloth binding collection at a related motif.
 export const shelf = {

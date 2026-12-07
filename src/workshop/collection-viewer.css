@@ -139,7 +139,7 @@
   cursor:grab; outline-offset:-3px; user-select:none; perspective:900px;
 }
 .object-turntable:active {cursor:grabbing}
-.object-turntable:focus-visible {outline:2px solid var(--pt-rose)}
+.object-turntable:focus-visible {outline:2px solid var(--pt-rose); outline-offset:-5px; border-radius:18px}
 .object-turntable canvas {position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none}
 
 /* PROP 1: Wardrobe — Enchanted Arched Dressing Mirror */
@@ -194,18 +194,23 @@
 .collection-panel[data-collection=book] .object-figure {
   --rotation-ink:#536e9e;
   background:
-    radial-gradient(ellipse 30% 4.5% at 50% 91%,rgba(96,104,158,.24),transparent 96%),
+    radial-gradient(ellipse 32% 4.2% at 50% 93%,rgba(96,104,158,.22),transparent 96%),
     radial-gradient(ellipse at 48% 36%,#ffffff 0%,#eef5ff 60%,#dceafd 100%);
 }
 .collection-panel[data-collection=book] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
   border:1px dashed rgba(155,192,240,.78); border-radius:13px;
 }
+.collection-panel[data-collection=book] .object-turntable {
+  height:clamp(245px,44svh,390px);
+}
 
-/* 3D Book Volume */
+/* 3D Book Volume — framed higher to display the hanging heart-metal bookmark cleanly */
 .book-volume {
-  --height:min(84cqh,82cqw); --width:calc(var(--height)*.705); --depth:calc(var(--height)*.078);
-  position:relative; width:var(--width); height:var(--height); transform-style:preserve-3d;
+  --height:min(62cqh,74cqw); --width:calc(var(--height)*.705); --depth:calc(var(--height)*.078);
+  position:relative; width:var(--width); height:var(--height);
+  margin-bottom:calc(var(--height)*.26);
+  transform-style:preserve-3d;
 }
 .book-volume > *{position:absolute; display:block}
 .book-cover {
@@ -226,7 +231,78 @@
 .paper-top,.paper-bottom {width:99%; height:var(--depth); top:50%; left:.4%; background:repeating-linear-gradient(0deg,#f0e6ec,#fffdfe 1px,#e7dbe3 2px)}
 .paper-top {transform:translateY(-50%) rotateX(90deg) translateZ(calc(var(--height)*.496))}
 .paper-bottom {transform:translateY(-50%) rotateX(-90deg) translateZ(calc(var(--height)*.496))}
-.book-ribbon {background:#e78fb7; width:3%; height:15%; top:98%; left:16%; transform:rotate(9deg); transform-origin:top; clip-path:polygon(0 0,100% 0,100% 100%,50% 88%,0 100%)}
+
+/* Shorter 3D Heart-Metal Bookmark Hardware (echoing cover's Peiry Tale silver heart) */
+.book-marker-pendant {
+  --bm:calc(var(--height)*.31);
+  top:98.5%; left:6%; width:var(--bm); height:var(--bm);
+  transform-style:preserve-3d; transform-origin:20% 0;
+  transform:translateZ(calc(var(--depth)*-.08));
+  pointer-events:none;
+}
+.book-marker-pendant > * {position:absolute; display:block}
+.bookmark-ribbon-svg {
+  inset:0; width:100%; height:100%; overflow:visible;
+  filter:drop-shadow(0 1px 1.5px rgba(76,56,88,.22));
+}
+.bm-bead {transform-style:preserve-3d; transform:translate(-50%,-50%)}
+.bm-pearl {width:10.5%; height:10.5%}
+.bm-pearl.p2 {width:12%; height:12%}
+.bm-pearl.p3 {width:9.5%; height:9.5%}
+.bm-pearl i {
+  position:absolute; inset:0; border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#ffffff 0%,#f7f5f0 42%,#dedad4 78%,#b9b3ad 100%);
+  box-shadow:inset -.5px -.5px 1.5px rgba(112,96,118,.35),0 1px 2px rgba(78,58,92,.22);
+}
+.bm-pearl i:last-child {transform:rotateY(90deg)}
+.bm-pearl.p1 {left:20%; top:33%}
+.bm-pearl.p2 {left:37%; top:50%}
+.bm-pearl.p3 {left:50%; top:65%}
+
+.bm-heart-bead {width:16%; height:16%}
+.bm-heart-bead.h1 {left:27.5%; top:42%; transform:translate(-50%,-50%) rotate(-32deg)}
+.bm-heart-bead.h2 {left:44.5%; top:58%; transform:translate(-50%,-50%) rotate(-24deg)}
+.bm-heart-bead .bm-layer {position:absolute; inset:0}
+.bm-heart-bead .bm-layer svg {display:block; width:100%; height:100%}
+.bm-heart-bead .bm-layer.front {transform:translateZ(1.2px)}
+.bm-heart-bead .bm-layer.mid {transform:translateZ(0)}
+.bm-heart-bead .bm-layer.back {transform:translateZ(-1.2px)}
+
+.bm-jump-ring {
+  left:57%; top:75%; width:12%; height:12%;
+  transform-style:preserve-3d;
+  transform:translate(-50%,-50%) rotateY(35deg);
+}
+.bm-ring-layer {
+  position:absolute; inset:0; border-radius:50%;
+  border:2px solid #d5dbe2;
+  box-shadow:inset 0 0 1px #ffffff,0 0 1.5px rgba(58,64,74,.55);
+}
+.bm-ring-layer.a {transform:translateZ(.7px)}
+.bm-ring-layer.b {transform:translateZ(-.7px); border-color:#9aa3ae}
+
+.bm-heart-charm {
+  left:62%; top:91%; width:47%; height:47%;
+  transform-style:preserve-3d;
+  transform:translate(-50%,-50%) rotate(-8deg);
+}
+.bm-charm-layer {
+  position:absolute; inset:0; backface-visibility:hidden;
+}
+.bm-charm-layer svg {display:block; width:100%; height:100%; overflow:visible}
+.bm-charm-layer.front {transform:translateZ(1.6px)}
+.bm-charm-layer.back {transform:rotateY(180deg) translateZ(1.6px)}
+.bm-charm-layer.edge {backface-visibility:visible}
+.bm-charm-layer.e1 {transform:translateZ(.8px)}
+.bm-charm-layer.e2 {transform:translateZ(0)}
+.bm-charm-layer.e3 {transform:translateZ(-.8px)}
+.bm-heart-charm .charm-engrave,
+.bm-heart-charm .charm-engrave-hi {
+  font:700 13.5px/1 "Fraunces","GenWanMin2TW",Georgia,serif;
+  letter-spacing:.01em;
+}
+.bm-heart-charm .charm-engrave {fill:#262b33; opacity:.92}
+.bm-heart-charm .charm-engrave-hi {fill:#ffffff; opacity:.75}
 
 .collection-layer .collection-panel :is(.object-rotate,.object-reset) {
   position:absolute; z-index:1; display:grid; place-items:center; padding:0;
@@ -465,7 +541,7 @@
   [data-collection=dress] .collection-body {display:grid; flex:1; grid-template-rows:minmax(130px,1fr) auto; align-content:stretch}
   [data-collection=dress] .object-turntable {height:100%}
   [data-collection=dress] .object-figure {min-height:0}
-  [data-collection=book] .object-turntable {height:34svh}
+  [data-collection=book] .object-turntable {height:clamp(235px,41svh,325px)}
   .collection-note {padding:4px 0 4px}
   .collection-note p {font-size:15px; line-height:1.68; margin-bottom:.5em}
   .cloth-study {--swatch-size:clamp(120px,36svh,280px); padding:18px 14px 16px; margin-bottom:6px}
@@ -495,4 +571,5 @@
   .collection-panel .collection-head {padding:6px 0 5px}
   .collection-head h2,.collection-previous-title {font-size:19px}
   .object-turntable {height:150px}
+  .collection-panel[data-collection=book] .object-turntable {height:175px}
 }
