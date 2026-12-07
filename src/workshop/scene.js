@@ -2,11 +2,48 @@ import * as THREE from 'three';
 import {idle} from '../idle.js';
 import {room,objects} from './layout.js';
 import {WorkshopNavigation,sourceToFloor} from './navigation.js';
+import {objectGlowSvg} from './object-hints.js';
 const vertex=`varying vec2 sourceUV,worldPoint;void main(){sourceUV=uv;vec4 world=modelMatrix*vec4(position,1.);worldPoint=vec2(world.x,-world.y);gl_Position=projectionMatrix*viewMatrix*world;}`;
+const linearRGB=`vec3 linearRGB(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}`;
 const fragment=`uniform sampler2D image;uniform vec3 paper;uniform float edge;uniform bool fabric;varying vec2 sourceUV,worldPoint;
-vec3 linearRGB(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
+${linearRGB}
 void main(){if(fabric){float lip=worldPoint.x<1309.?695.+(worldPoint.x-1100.)*48./209.:743.-(worldPoint.x-1309.)*35./63.;if(worldPoint.y>lip)discard;}vec4 c=texture2D(image,sourceUV);if(c.a<.005)discard;vec3 transmission=linearRGB(c.rgb)/paper;transmission*=1.-edge*.12;gl_FragColor=vec4(clamp((128.+127.*(transmission-1.))/255.,0.,1.),c.a);}`;
+const compositeFragment=`uniform sampler2D source,paint,rest,erase,hints;
+uniform vec3 paper;
+uniform bool dynamic;
+uniform float hintOpacity;
+varying vec2 p;
+${linearRGB}
+void main(){
+ vec3 base=texture2D(source,p).rgb;
+ if(dynamic){
+  base=mix(base,texture2D(rest,p).rgb,texture2D(erase,p).r);
+  vec4 ink=texture2D(paint,p);
+  base=ink.rgb+base*(1.-ink.a);
+ }
+ if(hintOpacity>0.){
+  vec4 glow=texture2D(hints,p);
+  vec3 light=linearRGB(glow.rgb)/paper;
+  vec3 encoded=(128.+127.*(light-1.))/255.;
+  base=mix(base,encoded,glow.a*hintOpacity);
+ }
+ gl_FragColor=vec4(base,1.);
+}`;
 const linear=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+const paper=new THREE.Vector3(...[254,243,232].map(v=>linear(v/255)));
+async function loadHintTexture(){
+ // Bake the shared SVG contours and filters once. WebGL only animates opacity.
+ const image=new Image();
+ image.src='data:image/svg+xml,'+encodeURIComponent(objectGlowSvg('room-glow'));
+ await image.decode();
+ const canvas=document.createElement('canvas');
+ [canvas.width,canvas.height]=room.size;
+ canvas.getContext('2d').drawImage(image,0,0);
+ const texture=new THREE.CanvasTexture(canvas);
+ texture.generateMipmaps=false;
+ texture.minFilter=THREE.LinearFilter;
+ return texture;
+}
 async function loadRoomTexture(blob,gpuOnly){
  if(gpuOnly&&typeof createImageBitmap==='function'){
   try{
@@ -38,25 +75,33 @@ export class WorkshopScene{
   // Each replacement reveals the clean plate only through the original
   // object's fixed footprint, then composites its visual over the room.
   this.eraseScene=new THREE.Scene();this.eraseNodes=new Map();this.eraseMaterial=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
-  this.compositeGeometry=new THREE.PlaneGeometry(2,2);this.compositeMaterial=new THREE.ShaderMaterial({uniforms:{source:{value:this.reference.texture},paint:{value:this.paint.texture},rest:{value:this.rest.texture},erase:{value:this.erase.texture},dynamic:{value:false}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D source,paint,rest,erase;uniform bool dynamic;varying vec2 p;void main(){vec3 base=texture2D(source,p).rgb;if(dynamic){base=mix(base,texture2D(rest,p).rgb,texture2D(erase,p).r);vec4 ink=texture2D(paint,p);base=ink.rgb+base*(1.-ink.a);}gl_FragColor=vec4(base,1.);}',depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});
+  this.compositeGeometry=new THREE.PlaneGeometry(2,2);this.compositeMaterial=new THREE.ShaderMaterial({uniforms:{source:{value:this.reference.texture},paint:{value:this.paint.texture},rest:{value:this.rest.texture},erase:{value:this.erase.texture},dynamic:{value:false},hints:{value:null},hintOpacity:{value:0},paper:{value:paper}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:compositeFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});
   this.composite=new THREE.Mesh(this.compositeGeometry,this.compositeMaterial);
   this.composite.frustumCulled=false;this.composite.renderOrder=-1;this.composite.visible=false;
   this.nodes=new Map();this.materials=[];this.textures=[];this.visuals=new Map();this.navigation=new WorkshopNavigation();this.actors=new THREE.Group();this.actors.name='workshop-dynamic-actors';this.actorScene=new THREE.Scene();this.actorScene.add(this.composite,this.actors);this.dirty=true;this.selected=null;this.ready=null;this.disposed=false;
  }
  get texture(){return this.composited?this.target.texture:this.reference.texture;}
+ get hintOpacity(){return this.compositeMaterial.uniforms.hintOpacity.value;}
+ setHintOpacity(opacity){
+  if(this.hintOpacity===opacity)return;
+  this.compositeMaterial.uniforms.hintOpacity.value=opacity;
+  this.dirty=true;
+ }
  async prepare(background=false){
   if(!background)this.prioritizePreparation?.();
   if(this.ready)return this.ready;
   const demand=new Promise(resolve=>{this.prioritizePreparation=resolve;});
   const yieldForAnimation=()=>background?Promise.race([idle(),demand]):Promise.resolve();
-  this.ready=Promise.allSettled(room.assets.map(async (name,index)=>{
+  const assets=room.assets.map(async (name,index)=>{
    const texture=await loadRoomTexture(await this.loader.load(name),index<2);
    texture.colorSpace=THREE.NoColorSpace;
    texture.anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());
    return texture;
-  })).then(async results=>{
+  });
+  this.ready=Promise.allSettled([...assets,loadHintTexture()]).then(async results=>{
    const textures=results.filter(r=>r.status==='fulfilled').map(r=>r.value),failed=results.find(r=>r.status==='rejected');if(this.disposed||failed){textures.forEach(disposeRoomTexture);if(failed)throw failed.reason;return;}
-   const [source,background,dressAtlas]=textures;this.textures=textures;
+   const [source,background,dressAtlas,hints]=textures;this.textures=textures;
+   this.compositeMaterial.uniforms.hints.value=hints;
    dressAtlas.generateMipmaps=false;dressAtlas.minFilter=THREE.LinearFilter;
    this.dressAtlas=dressAtlas;
    this.source=source;this.background=background;
@@ -70,7 +115,7 @@ export class WorkshopScene{
    if(background)this.onFrame();else this.draw();
   }).catch(e=>{this.textures.forEach(disposeRoomTexture);this.textures=[];this.ready=null;throw e;}).finally(()=>{this.prioritizePreparation=null;});return this.ready;
  }
- material(image,edge=0){const m=new THREE.ShaderMaterial({uniforms:{image:{value:image},paper:{value:new THREE.Vector3(...[254,243,232].map(v=>linear(v/255)))},edge:{value:edge},fabric:{value:false}},vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,toneMapped:false,transparent:true,blending:THREE.NormalBlending});this.materials.push(m);return m;}
+ material(image,edge=0){const m=new THREE.ShaderMaterial({uniforms:{image:{value:image},paper:{value:paper},edge:{value:edge},fabric:{value:false}},vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,toneMapped:false,transparent:true,blending:THREE.NormalBlending});this.materials.push(m);return m;}
  build(){
   const base=this.material(this.background);this.scene.add(new THREE.Mesh(surface([[0,0,-600],[1445,0,-600],[1445,1088,-600],[0,1088,-600]]),base));
   // One continuous floor plane and the two walls share their actual rear edge.
@@ -106,8 +151,8 @@ export class WorkshopScene{
    const visibility=this.scene.children.map(n=>[n,n.visible]);
    try{for(const [n] of visibility)n.visible=active.has(n.name);this.renderTo(this.paint,this.scene,this.camera,{background:0x000000,opacity:0});}finally{for(const [n,v] of visibility)n.visible=v;}
   }
-  // The full-screen room is opaque and the actor blends OVER it in the same
-  // pass. Resolve multisampling once after both have been drawn.
+  // Composite the hints with the room before blending the actor over them.
+  // The actor's own alpha covers the glow at the silhouette.
   this.composite.visible=true;
   try{this.renderTo(this.target,this.actorScene,this.camera);}finally{this.composite.visible=false;}
   this.composited=true;this.dirty=false;this.onFrame();return true;}

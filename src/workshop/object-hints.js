@@ -42,7 +42,7 @@ function smoothLoop(sourcePoints){
  return d+' Z';
 }
 
-const GLOW_CYCLE_MS=4600;
+export const glowCycle=4600;
 
 function auraFilters(id){
  // Pure feathered Gaussian blur filters (no hard operator="out" clip) so
@@ -70,6 +70,11 @@ function groups(id){
  }).join('');
 }
 
+export function objectGlowSvg(id,phase=0){
+ const [width,height]=room.size;
+ return `<svg xmlns="http://www.w3.org/2000/svg" class="workshop-object-hints" style="--hint-delay:-${phase}ms" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs>${auraFilters(id)}</defs>${groups(id)}</svg>`;
+}
+
 let nextId=0;
 export class ObjectHints {
  constructor(){this.shapeId='workshop-light-'+(++nextId);this.entered=null;}
@@ -77,12 +82,9 @@ export class ObjectHints {
   if(!visible)this.entered=null;
   else this.entered??=performance.now();
  }
- markup(protectGuide=false){
+ markup(){
   if(this.entered==null)return '';
   // Rebuilding controls during a visit preserves the breathing phase.
-  const phase=(performance.now()-this.entered)%GLOW_CYCLE_MS;
-  const id=this.shapeId,maskId=id+'-guide';
-  const mask=protectGuide?`<radialGradient id="${id}-fade"><stop offset=".86" stop-color="black"/><stop offset="1" stop-color="white"/></radialGradient><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="672"><rect width="960" height="672" fill="white"/><ellipse data-guide-cutout rx=".55" ry=".76" transform="scale(0)" fill="url(#${id}-fade)"/></mask>`:'';
-  return `<svg class="workshop-object-hints" style="--hint-delay:-${phase}ms" viewBox="0 0 ${room.size.join(' ')}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs>${auraFilters(id)}${mask}</defs><g ${protectGuide?'mask="url(#'+maskId+')"':''}>${groups(id)}</g></svg>`;
+  return objectGlowSvg(this.shapeId,(performance.now()-this.entered)%glowCycle);
  }
 }
