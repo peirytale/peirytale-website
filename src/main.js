@@ -1,6 +1,8 @@
 import './style.css';
+import './font-preview/faces.css';
 import {idle,setAnimationProbe} from './idle.js';
-import {copy,sequence,pageTypography,pageTextRows,chapterIndex,readingViewCopy,themes} from './content/book.js';
+import {copy,sequence,pageTypography,pageTextRows,chapterIndex,readingViewCopy} from './content/book.js';
+import {fontCandidates,fontPickerCopy} from './content/font-preview.js';
 import {BookScene} from './book-scene.js';
 import {Music} from './music.js';
 import {pageFilmCopy,castlePrologue} from './content/page-film.js';
@@ -14,17 +16,13 @@ import {clampReadingCenter,isPortraitBook,overviewFrame,readingFrame} from './re
 const app=document.querySelector('#app');
 const stored=(k,d)=>{try{return localStorage.getItem(k)||d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-let lang=new URLSearchParams(location.search).get('lang')||stored('peiry-language','zh-TW');if(!copy[lang])lang='zh-TW';
-let theme=new URLSearchParams(location.search).get('theme')||stored('peiry-theme','pink');if(!themes.includes(theme))theme='pink';
-const themeColors={pink:'#fdf1f6',mist:'#ebf3fe',classic:'#f2ecdf'};
-const arrowPalettes={pink:['#e593b5','#c3a4e8','#8bb8ee'],mist:['#78a7e8','#9db8ef','#a99ce2'],classic:['#e0cbbc','#a98280','#735e60']};
-const applyThemeMeta=()=>{
- document.documentElement.dataset.theme=theme;
- document.querySelector('meta[name="theme-color"]')?.setAttribute('content',themeColors[theme]);
- const stops=arrowPalettes[theme]||arrowPalettes.pink;
- document.querySelectorAll('#arrow-ink stop').forEach((stop,i)=>stop.setAttribute('stop-color',stops[i]));
-};
-applyThemeMeta();
+const params = new URLSearchParams(location.search);
+const fontIds = new Set(fontCandidates.map(({id}) => id));
+const linkedFont = params.get('font');
+const savedFont = stored('peiry-font', 'current');
+let readingFont = fontIds.has(linkedFont) ? linkedFont : fontIds.has(savedFont) ? savedFont : 'current';
+document.documentElement.dataset.fontChoice = readingFont;
+let lang=params.get('lang')||stored('peiry-language','zh-TW');if(!copy[lang])lang='zh-TW';
 const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=motionQuery.matches;
 let index=-1,targetIndex=-1,playing=false,turning=false,contents=false,run=0,navigation=0,scene,rotationDrag,pageDrag,suppressPointerClick=false;
@@ -37,7 +35,6 @@ const filmTest=rigTest||import.meta.env.DEV&&new URLSearchParams(location.search
 const e=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 app.innerHTML=`<main class="stage"><canvas id="world" aria-hidden="true"></canvas><div id="book-ui"></div><div class="rotation-arrows" aria-hidden="true"><svg class="rotation-arrow left" viewBox="0 0 64 72"><defs><linearGradient id="arrow-ink" x1="0" y1="0" x2="1" y2="1"><stop class="arrow-stop-a" stop-color="#e593b5"/><stop class="arrow-stop-b" offset=".52" stop-color="#c3a4e8"/><stop class="arrow-stop-c" offset="1" stop-color="#8bb8ee"/></linearGradient></defs><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg><svg class="rotation-arrow right" viewBox="0 0 64 72"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg></div><div id="cover-copy" class="cover-heading"></div><button id="open-prompt" class="open-book" data-action="open"></button><p id="announcement" class="sr-only" aria-live="polite"></p></main>`;
 const canvas=document.querySelector('#world'),ui=document.querySelector('#book-ui'),coverCopy=document.querySelector('#cover-copy'),openPrompt=document.querySelector('#open-prompt'),arrows=document.querySelector('.rotation-arrows');
-applyThemeMeta();
 const stage=canvas.parentElement,readingToggle=document.createElement('button'),readingHelp=document.createElement('p');
 readingToggle.className='reading-toggle';
 readingToggle.dataset.action='reading-view';
@@ -151,7 +148,7 @@ canvas.addEventListener('bookresize',()=>{syncAdventureUI();workshopUI?.position
 ui.style.setProperty('--printed-label-top',`${pageTypography.layout.labelY/1408*100}%`);ui.style.setProperty('--printed-heading-top',`${pageTypography.layout.headingY/1408*100}%`);ui.style.setProperty('--printed-center',`${pageTypography.layout.x/1024*100}%`);
 ui.style.setProperty('--cover-image',`url("${import.meta.env.BASE_URL}assets/storybook-cover.webp")`);
 canvas.addEventListener('bookresize',({detail:r})=>{positionReadingUI(r);openPrompt.style.setProperty('--book-height',`${r.height}px`);arrows.style.setProperty('--book-height',`${r.height}px`);});
-try{scene=new BookScene(canvas,()=>document.documentElement.dataset.texture='ready',theme);scene.getReadingView=getReadingView;document.documentElement.dataset.renderer='webgl';}
+try{scene=new BookScene(canvas,()=>document.documentElement.dataset.texture='ready');scene.getReadingView=getReadingView;document.documentElement.dataset.renderer='webgl';}
 catch(error){document.documentElement.dataset.renderer='fallback';document.documentElement.dataset.texture='ready';console.warn('WebGL unavailable; using accessible book pages.',error.message);}
 if(filmTest&&scene)window.__peiryBook=scene;
 function updateMusic(state){
@@ -279,9 +276,13 @@ function render(){
  ui.dataset.playing=String(playing);ui.dataset.page=page?.id||'cover';ui.classList.toggle('turning',turning);
  const storyChapters=t.chapters.filter(p=>p.id!=='endpapers'&&p.id!=='first-leaf');
  const bindingChapters=t.chapters.filter(p=>p.id==='endpapers'||p.id==='first-leaf');
- const themeOrder=['classic','mist','pink'];
- const themeSwitch=`<div class="theme-switch" role="group" aria-label="${t.themeGroup}">${themeOrder.map(id=>`<button type="button" class="theme-option" data-action="theme" data-theme-choice="${id}" aria-pressed="${theme===id}" aria-label="${t.themes[id].label}" title="${t.themes[id].label}"><span class="theme-dot" aria-hidden="true"></span><span class="theme-label">${t.themes[id].short}</span></button>`).join('')}</div>`;
- ui.innerHTML=`<header><a href="#cover" class="wordmark" aria-label="Peiry Tale"><span class="wordmark-medallion"><img src="${import.meta.env.BASE_URL}assets/brand-logo.webp" alt="" width="48" height="48"></span><span class="wordmark-name"><strong>Peiry Tale</strong><span>The Everyday Fairytale</span></span></a><nav aria-label="${t.contents}">${themeSwitch}<button class="nav-charm" data-action="contents" aria-expanded="${contents}"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.8C5.2 4 7.8 4.2 10 5.8c2.2-1.6 4.8-1.8 7-1v10.2c-2.2-.8-4.8-.6-7 1-2.2-1.6-4.8-1.8-7-1z"/><path d="M10 5.8v10.2"/></svg><span>${t.contents}</span></button><button class="nav-charm" data-action="language"><span>${t.language}</span></button><button class="nav-charm" data-action="music" aria-label="${music.enabled?t.musicOff:t.musicOn}" aria-pressed="${music.enabled}"><svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H2v6h3l5 4Z"/><path class="music-waves" d="M14 8q4 4 0 8M17 5q7 7 0 14"/><path class="music-muted" d="m14 9 6 6m0-6-6 6"/></svg><span class="music-label">${music.enabled?t.musicOff:t.musicOn}</span></button></nav></header>
+ const fontLabel = fontPickerCopy[lang];
+ const fontPicker = `<label class="nav-charm font-picker"><span aria-hidden="true">${fontLabel.label}</span>
+  <select data-reading-font aria-label="${fontLabel.accessible}">${fontCandidates.map(({id,name,englishName}) =>
+   `<option value="${id}"${id===readingFont?' selected':''}>${e(lang==='en'?englishName:name)}</option>`).join('')}</select></label>
+  <a class="nav-charm font-preview-link" href="${import.meta.env.BASE_URL}font-preview.html?lang=${lang}" aria-label="${fontLabel.previewLabel}" title="${fontLabel.previewLabel}">
+   <span class="font-preview-label">${fontLabel.preview}</span><span class="font-preview-mark" aria-hidden="true">Aa</span></a>`;
+ ui.innerHTML=`<header><a href="#cover" class="wordmark" aria-label="Peiry Tale"><span class="wordmark-medallion"><img src="${import.meta.env.BASE_URL}assets/brand-logo.webp" alt="" width="48" height="48"></span><span class="wordmark-name"><strong>Peiry Tale</strong><span>The Everyday Fairytale</span></span></a><nav aria-label="${t.contents}">${fontPicker}<button class="nav-charm" data-action="contents" aria-expanded="${contents}"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.8C5.2 4 7.8 4.2 10 5.8c2.2-1.6 4.8-1.8 7-1v10.2c-2.2-.8-4.8-.6-7 1-2.2-1.6-4.8-1.8-7-1z"/><path d="M10 5.8v10.2"/></svg><span>${t.contents}</span></button><button class="nav-charm" data-action="language"><span>${t.language}</span></button><button class="nav-charm" data-action="music" aria-label="${music.enabled?t.musicOff:t.musicOn}" aria-pressed="${music.enabled}"><svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H2v6h3l5 4Z"/><path class="music-waves" d="M14 8q4 4 0 8M17 5q7 7 0 14"/><path class="music-muted" d="m14 9 6 6m0-6-6 6"/></svg><span class="music-label">${music.enabled?t.musicOff:t.musicOn}</span></button></nav></header>
  ${index<0?`<section class="cover-ui" aria-label="Peiry Tale"><div class="fallback-cover" aria-hidden="true"></div></section><div class="book-rotation" tabindex="0" role="group" aria-label="${t.rotateBook}" aria-describedby="rotation-help"></div><span id="rotation-help" class="sr-only">${t.rotateHelp}</span>`:
  `<section class="spread" aria-label="${page.label}" aria-busy="${turning}" data-left="${page.left}" data-right="${page.right}">${page.id==='castle'?`<p class="sr-only">${pageFilmCopy[lang].description} ${castlePrologue[lang].lines.join(' ')}</p>${!scene?`<img class="page-film-fallback" src="${import.meta.env.BASE_URL}assets/castle-page-fallback.webp" alt="" aria-hidden="true">`:""}`:''}<div class="fallback-leaf left-leaf ${page.left}" aria-hidden="true"></div><div class="right-leaf ${page.right}"><div class="page-copy" ${page.heading?'':'hidden'}><p class="printed-label eyebrow">${e(printed.label)}</p><h1 id="page-title" class="printed-heading ${page.id==='title-page'?'page-subtitle':''}" tabindex="-1">${printed.lines.map(line=>`<span class="printed-line">${e(line)}</span>`).join(' ')}</h1></div></div></section>
  <div class="page-turn-zones"><button class="page-hit left-hit" data-action="previous" aria-label="${index===0?t.cover:t.previous}" ${turning?'disabled':''}></button><button class="page-hit right-hit" data-action="next" aria-label="${index===5?t.cover:t.next}" ${turning?'disabled':''}></button></div>
@@ -298,7 +299,20 @@ function render(){
 }
 window.addEventListener('resize',()=>{if(!scene)positionFallback();});
 function announce(){document.querySelector('#announcement').textContent=index<0?copy[lang].cover:index===5?workshopCopy[lang].title:index===4&&filmCompletionAnnounced?pageFilmCopy[lang].finished:copy[lang].chapters[index].label;}
-function address(){history.replaceState(null,'',`?lang=${lang}${rigTest?'&rig-test=1':filmTest?'&film-test=1':''}#${index<0?'cover':copy[lang].chapters[index].id}`);}
+function address(){
+ const query = new URLSearchParams({lang});
+ if (readingFont !== 'current' || fontIds.has(linkedFont)) query.set('font', readingFont);
+ if (rigTest) query.set('rig-test', '1');
+ else if (filmTest) query.set('film-test', '1');
+ history.replaceState(null, '', `?${query}#${index<0?'cover':copy[lang].chapters[index].id}`);
+}
+ui.addEventListener('change', ({target}) => {
+ if (!target.matches('[data-reading-font]') || !fontIds.has(target.value)) return;
+ readingFont = target.value;
+ document.documentElement.dataset.fontChoice = readingFont;
+ save('peiry-font', readingFont);
+ address();
+});
 async function stop(){run++;playing=false;scene?.setPaused(false);await scene?.finishMotion();index=targetIndex;turning=false;}
 async function move(next,{immediate=false,duration=sequence.leafTurn,ticket=null}={}){
  const page=copy[lang].chapters[next];readingCenter=null;targetIndex=next;turning=true;render();
@@ -396,15 +410,6 @@ app.addEventListener('click',async ev=>{
  if(action==='previous'){await go(targetIndex-1);return;}
  if(action==='language'){
   await stop();lang=lang==='en'?'zh-TW':'en';save('peiry-language',lang);if(index>=0)scene?.setSpread(copy[lang].chapters[index],index,lang);render();address();announce();ui.querySelector('[data-action=language]')?.focus();return;
- }
- if(action==='theme'){
-  const choice=b.dataset.themeChoice;
-  if(themes.includes(choice)&&choice!==theme){
-   theme=choice;save('peiry-theme',theme);applyThemeMeta();scene?.setTheme(theme);render();
-   document.querySelector('#announcement').textContent=copy[lang].themes[theme].label;
-   ui.querySelector(`[data-theme-choice="${theme}"]`)?.focus({preventScroll:true});
-  }
-  return;
  }
  if(action==='music'){music.setEnabled(!music.enabled);return;}
  if(action==='contents'){contents=!contents;scene?.setPaused(contents&&playing);render();ui.querySelector('.contents a')?.focus();return;}

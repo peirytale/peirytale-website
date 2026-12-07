@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {PageFilmCompositor} from './page-film/compositor.js';
 import {decodePageFilm,completionShader} from './page-film/shader.js';
 import {completionEffect} from './content/page-film.js';
-import {pageTypography,pageTextRows,pageStackAmount,pageHint,themePageStyle} from './content/book.js';
+import {pageTypography,pageTextRows,pageStackAmount,pageHint} from './content/book.js';
 import {followReadingFrame,isPortraitBook,overviewFrame,readingFrame,readingZoomDuration,zoomReadingFrame} from './reading-frame.js';
 import {ClothCase,FRONT_BOARD_THICKNESS} from './cloth-case.js';
 import {createBookMarker,markerAttachment,createSpineBacking,updateSpineBacking} from './book-marker.js';
@@ -11,29 +11,23 @@ import {rightSurfaceZ,PAPER_SURFACE_Z} from './binding-kinematics.js';
 import {PAGE_WIDTH,PAGE_HEIGHT,paperHingeX} from './book-dimensions.js';
 
 const smooth=p=>p*p*(3-2*p);
-const SCENE_THEMES={
- pink:{clear:0xfdf0f6,hemi:0xdec4d4,sun:0xfffaf6,shadow:[.46,.28,.40,.15],edge:0xecdee6,sheetEdge:0xf4e8ef,paper:[252,247,246]},
- mist:{clear:0xebf3fe,hemi:0xc0d2ec,sun:0xfafcff,shadow:[.28,.38,.58,.15],edge:0xdbe4f0,sheetEdge:0xe9f0f8,paper:[247,250,254]},
- classic:{clear:0xeeeae2,hemi:0xb6afa5,sun:0xfffaf2,shadow:[.21,.18,.15,.20],edge:0xd8d0bf,sheetEdge:0xe9e1d1,paper:[242,237,225]},
-};
+const PAPER_PALETTE={clear:0xfdf0f6,hemi:0xdec4d4,sun:0xfffaf6,shadow:[.46,.28,.40,.15],edge:0xecdee6,sheetEdge:0xf4e8ef,paper:[252,247,246]};
 export class BookScene{
- constructor(canvas,onReady,theme='pink'){
+ constructor(canvas,onReady){
   this.canvas=canvas;this.dirty=true;this.opened=false;this.progress=0;this.chapter=0;this.quiet=false;this.leftStack=0;
-  this.theme=SCENE_THEMES[theme]?theme:'pink';
-  const cfg=SCENE_THEMES[this.theme];
+  const cfg=PAPER_PALETTE;
   this.readingFrame=overviewFrame;this.framing=false;
   this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
   this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));this.renderer.setClearColor(cfg.clear);
   this.filmMap={value:null};this.filmMaterials=new Set();this.completionProgress={value:-1};this.canvas.dataset.completionEffect='none';this.supportsFilmCache=this.renderer.extensions.has('EXT_color_buffer_float');
   this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(-5,5,4,-4,.1,100);this.camera.position.set(0,0,15);
-  this.hemi=new THREE.HemisphereLight(0xffffff,cfg.hemi,2.0);this.scene.add(this.hemi);
-  const sun=new THREE.DirectionalLight(cfg.sun,2.35);sun.position.set(-4,5,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-7,right:7,top:6,bottom:-6,near:.1,far:25});sun.shadow.bias=-.0003;sun.shadow.normalBias=.015;sun.shadow.intensity=.34;this.scene.add(sun);this.sun=sun;
-  this.tableTextures=new Map();
-  this.tableMat=new THREE.MeshStandardMaterial({map:this.getTableTexture(this.theme),color:this.theme==='classic'?0xe8e3da:0xffffff,roughness:1});
-  this.table=new THREE.Mesh(new THREE.PlaneGeometry(36,36),this.tableMat);this.table.position.z=-.9;
-  this.shadowTint={value:new THREE.Vector4(...cfg.shadow)};
-  const contact=new THREE.Mesh(new THREE.PlaneGeometry(12,8.8),new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{spread:{value:0},tint:this.shadowTint},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 vUv;uniform float spread;uniform vec4 tint;void main(){vec2 p=abs(vUv-.5)*2.;float a=(1.-smoothstep(.50,1.,p.x))*(1.-smoothstep(.46,1.,p.y));gl_FragColor=vec4(tint.rgb,a*tint.a);}' }));contact.position.set(.1,-.12,-.86);this.scene.add(contact);this.contactShadow=contact;this.table.receiveShadow=false;this.scene.add(this.table);
+  this.scene.add(new THREE.HemisphereLight(0xffffff,cfg.hemi,2.0));
+  const sun=new THREE.DirectionalLight(cfg.sun,2.35);sun.position.set(-4,5,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-7,right:7,top:6,bottom:-6,near:.1,far:25});sun.shadow.bias=-.0003;sun.shadow.normalBias=.015;sun.shadow.intensity=.34;this.scene.add(sun);
+  const tableMaterial=new THREE.MeshStandardMaterial({map:this.createTableTexture(),roughness:1});
+  this.table=new THREE.Mesh(new THREE.PlaneGeometry(36,36),tableMaterial);this.table.position.z=-.9;
+  const shadowTint={value:new THREE.Vector4(...cfg.shadow)};
+  const contact=new THREE.Mesh(new THREE.PlaneGeometry(12,8.8),new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{spread:{value:0},tint:shadowTint},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 vUv;uniform float spread;uniform vec4 tint;void main(){vec2 p=abs(vUv-.5)*2.;float a=(1.-smoothstep(.50,1.,p.x))*(1.-smoothstep(.46,1.,p.y));gl_FragColor=vec4(tint.rgb,a*tint.a);}' }));contact.position.set(.1,-.12,-.86);this.scene.add(contact);this.contactShadow=contact;this.table.receiveShadow=false;this.scene.add(this.table);
   this.bookMount=new THREE.Group();this.scene.add(this.bookMount);this.book=new THREE.Group();this.bookMount.add(this.book);
   this.restRotation=new THREE.Euler(-.40,.12,-.12);this.book.rotation.copy(this.restRotation);this.book.scale.setScalar(.84);
   this.clothCase=new ClothCase();this.book.add(this.clothCase.mesh);this.clothCase.mesh.castShadow=true;this.clothCase.mesh.receiveShadow=true;
@@ -67,7 +61,7 @@ export class BookScene{
   });
   this.turnGeometry=this.sheets[0].geometry;
   const markCanvas=document.createElement('canvas');markCanvas.width=1024;markCanvas.height=256;
-  this.drawMark=()=>{const ctx=markCanvas.getContext('2d');ctx.clearRect(0,0,1024,256);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font=this.theme==='classic'?'700 150px Georgia':'700 144px "Fraunces","GenWanMin2TW",Georgia,serif';ctx.fillText('Peiry Tale',512,128,860);};
+  this.drawMark=()=>{const ctx=markCanvas.getContext('2d');ctx.clearRect(0,0,1024,256);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font='700 144px "Fraunces","GenWanMin2TW",Georgia,serif';ctx.fillText('Peiry Tale',512,128,860);};
   this.drawMark();this.markTexture=new THREE.CanvasTexture(markCanvas);this.markTexture.colorSpace=THREE.SRGBColorSpace;
   this.ribbon=createBookMarker(this.markTexture);this.book.add(this.ribbon);
   this.canvas.dataset.binding='loaded';this.canvas.dataset.bindingGeometry='continuous-cloth';
@@ -81,76 +75,27 @@ export class BookScene{
   }).catch(()=>{});
   this.tick=this.tick.bind(this);this.frame=requestAnimationFrame(this.tick);
  }
- setTheme(next){
-  const target=SCENE_THEMES[next]?next:'pink';
-  if(this.theme===target)return;
-  this.theme=target;
-  const cfg=SCENE_THEMES[target];
-  this.renderer.setClearColor(cfg.clear);
-  this.hemi.groundColor.setHex(cfg.hemi);
-  this.sun.color.setHex(cfg.sun);
-  this.shadowTint.value.set(...cfg.shadow);
-  this.tableMat.map=this.getTableTexture(target);
-  this.tableMat.color.setHex(target==='classic'?0xe8e3da:0xffffff);
-  this.tableMat.needsUpdate=true;
-  this.edgeMaterial.color.setHex(cfg.edge);
-  for(const sheet of this.sheets)sheet.material[2].color.setHex(cfg.sheetEdge);
-  this.white=this.paperCanvas(false,cfg.paper);
-  for(const tex of this.textureCache.values())tex.dispose();
-  this.textureCache.clear();
-  this.drawMark();this.markTexture.needsUpdate=true;
-  const blank=this.texture('white');
-  this.blocks[1].material[1].map=blank;
-  for(const sheet of this.sheets){sheet.material[0].map=blank;sheet.material[1].map=blank;}
-  if(this.page&&!this.animation)this.setSpread(this.page,this.chapter,this.lang);
-  this.dirty=true;
- }
- getTableTexture(theme){
-  if(theme==='classic')return null;
-  if(!this.tableTextures.has(theme))this.tableTextures.set(theme,this.createTableTexture(theme));
-  return this.tableTextures.get(theme);
- }
- createTableTexture(theme='pink'){
+ createTableTexture(){
   const size=512,c=document.createElement('canvas');c.width=size;c.height=size;const ctx=c.getContext('2d');
-  if(theme==='mist'){
-   // Airy pastel sky-blue morning mist linen desk
-   const base=ctx.createLinearGradient(0,0,size,size);
-   base.addColorStop(0,'#edf5ff');base.addColorStop(.5,'#e3effe');base.addColorStop(1,'#ebeefe');
-   ctx.fillStyle=base;ctx.fillRect(0,0,size,size);
-   const sunPool=ctx.createRadialGradient(size*.32,size*.30,10,size*.32,size*.30,size*.44);
-   sunPool.addColorStop(0,'rgba(255,255,255,0.62)');sunPool.addColorStop(.58,'rgba(224,239,255,0.34)');sunPool.addColorStop(1,'rgba(227,239,254,0)');
-   ctx.fillStyle=sunPool;ctx.fillRect(0,0,size,size);
-   const skyPool=ctx.createRadialGradient(size*.70,size*.66,8,size*.70,size*.66,size*.42);
-   skyPool.addColorStop(0,'rgba(190,218,252,0.52)');skyPool.addColorStop(1,'rgba(190,218,252,0)');
-   ctx.fillStyle=skyPool;ctx.fillRect(0,0,size,size);
-   const lilacWhisper=ctx.createRadialGradient(size*.74,size*.22,8,size*.74,size*.22,size*.34);
-   lilacWhisper.addColorStop(0,'rgba(218,214,252,0.34)');lilacWhisper.addColorStop(1,'rgba(218,214,252,0)');
-   ctx.fillStyle=lilacWhisper;ctx.fillRect(0,0,size,size);
-   ctx.fillStyle='rgba(148,184,235,0.08)';
-   for(let i=0;i<size;i+=8){ctx.fillRect(i,0,2.2,size);ctx.fillRect(0,i,size,2.2);}
-   ctx.fillStyle='rgba(190,188,236,0.045)';
-   for(let i=4;i<size;i+=8){ctx.fillRect(i,0,1.2,size);ctx.fillRect(0,i,size,1.2);}
-  }else{
-   // Pink Macaron sunlit English cottage gingham-linen desk:
-   // blossom blush primary + butter-yellow sunbeam + sky-blue & lilac whispers.
-   const base=ctx.createLinearGradient(0,0,size,size);
-   base.addColorStop(0,'#fff1f7');base.addColorStop(.48,'#fde8f1');base.addColorStop(1,'#f9ecfa');
-   ctx.fillStyle=base;ctx.fillRect(0,0,size,size);
-   const butterSun=ctx.createRadialGradient(size*.28,size*.26,10,size*.28,size*.26,size*.44);
-   butterSun.addColorStop(0,'rgba(255,247,214,0.72)');butterSun.addColorStop(.55,'rgba(255,238,245,0.28)');butterSun.addColorStop(1,'rgba(253,234,243,0)');
-   ctx.fillStyle=butterSun;ctx.fillRect(0,0,size,size);
-   const skyMist=ctx.createRadialGradient(size*.72,size*.70,10,size*.72,size*.70,size*.40);
-   skyMist.addColorStop(0,'rgba(218,236,255,0.44)');skyMist.addColorStop(1,'rgba(218,236,255,0)');
-   ctx.fillStyle=skyMist;ctx.fillRect(0,0,size,size);
-   const lilacGlow=ctx.createRadialGradient(size*.76,size*.24,8,size*.76,size*.24,size*.36);
-   lilacGlow.addColorStop(0,'rgba(237,222,255,0.38)');lilacGlow.addColorStop(1,'rgba(237,222,255,0)');
-   ctx.fillStyle=lilacGlow;ctx.fillRect(0,0,size,size);
-   // Delicate pink gingham weave with a whisper of pastel blue cross-thread
-   ctx.fillStyle='rgba(244,174,204,0.075)';
-   for(let i=0;i<size;i+=8){ctx.fillRect(i,0,2.5,size);ctx.fillRect(0,i,size,2.5);}
-   ctx.fillStyle='rgba(176,208,246,0.042)';
-   for(let i=4;i<size;i+=8){ctx.fillRect(i,0,1.2,size);ctx.fillRect(0,i,size,1.2);}
-  }
+  // Pink Macaron sunlit English cottage gingham-linen desk:
+  // blossom blush primary + butter-yellow sunbeam + sky-blue & lilac whispers.
+  const base=ctx.createLinearGradient(0,0,size,size);
+  base.addColorStop(0,'#fff1f7');base.addColorStop(.48,'#fde8f1');base.addColorStop(1,'#f9ecfa');
+  ctx.fillStyle=base;ctx.fillRect(0,0,size,size);
+  const butterSun=ctx.createRadialGradient(size*.28,size*.26,10,size*.28,size*.26,size*.44);
+  butterSun.addColorStop(0,'rgba(255,247,214,0.72)');butterSun.addColorStop(.55,'rgba(255,238,245,0.28)');butterSun.addColorStop(1,'rgba(253,234,243,0)');
+  ctx.fillStyle=butterSun;ctx.fillRect(0,0,size,size);
+  const skyGlow=ctx.createRadialGradient(size*.72,size*.70,10,size*.72,size*.70,size*.40);
+  skyGlow.addColorStop(0,'rgba(218,236,255,0.44)');skyGlow.addColorStop(1,'rgba(218,236,255,0)');
+  ctx.fillStyle=skyGlow;ctx.fillRect(0,0,size,size);
+  const lilacGlow=ctx.createRadialGradient(size*.76,size*.24,8,size*.76,size*.24,size*.36);
+  lilacGlow.addColorStop(0,'rgba(237,222,255,0.38)');lilacGlow.addColorStop(1,'rgba(237,222,255,0)');
+  ctx.fillStyle=lilacGlow;ctx.fillRect(0,0,size,size);
+  // Delicate pink gingham weave with a whisper of pastel blue cross-thread
+  ctx.fillStyle='rgba(244,174,204,0.075)';
+  for(let i=0;i<size;i+=8){ctx.fillRect(i,0,2.5,size);ctx.fillRect(0,i,size,2.5);}
+  ctx.fillStyle='rgba(176,208,246,0.042)';
+  for(let i=4;i<size;i+=8){ctx.fillRect(i,0,1.2,size);ctx.fillRect(0,i,size,1.2);}
   const tex=new THREE.CanvasTexture(c);
   tex.colorSpace=THREE.SRGBColorSpace;
   return tex;
@@ -213,23 +158,21 @@ export class BookScene{
   return [( .5+side*hit.uv.x*.5)*960,(1-hit.uv.y)*672];
  }
  texture(stock,page,lang='zh-TW'){
-  const key=page?.heading?`${this.theme}/${lang}/${page.id}/${this.mobile?'mobile':'desktop'}`:`${this.theme}:${stock}`;if(this.textureCache.has(key))return this.textureCache.get(key);
+  const key=page?.heading?`${lang}/${page.id}/${this.mobile?'mobile':'desktop'}`:stock;if(this.textureCache.has(key))return this.textureCache.get(key);
   const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1408;const c=canvas.getContext('2d');c.drawImage(stock==='black'?this.black:this.white,0,0);
   if(page?.heading){
-   const style=themePageStyle[this.theme]||themePageStyle.pink;
-   if(style.ornament!=='none')this.drawStorybookOrnaments(c,style.ornament);
+   this.drawStorybookOrnaments(c);
    const {label,lines}=pageTextRows(page),layout=pageTypography.layout,size=this.mobile?'mobile':'desktop';
    const headingSize=(lang==='en'?pageTypography.englishHeading:pageTypography.heading)[size];
    c.textAlign='center';c.textBaseline='middle';
-   c.fillStyle=style.labelColor;c.font=`${pageTypography.weight} ${pageTypography.label[size]}px ${style.family}`;
+   c.fillStyle=layout.labelColor;c.font=`${pageTypography.weight} ${pageTypography.label[size]}px ${pageTypography.family}`;
    c.fillText(label,layout.x,layout.labelY,layout.maxWidth);
-   c.fillStyle=style.headingColor;c.font=`${pageTypography.weight} ${headingSize}px ${style.family}`;
+   c.fillStyle=layout.headingColor;c.font=`${pageTypography.weight} ${headingSize}px ${pageTypography.family}`;
    lines.forEach((line,i)=>c.fillText(line,layout.x,layout.headingY+i*layout.lineHeight,layout.maxWidth));
   }
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());this.textureCache.set(key,texture);return texture;
  }
- drawStorybookOrnaments(c,variant='pink'){
-  const pink=variant==='pink';
+ drawStorybookOrnaments(c){
   // Delicate pastel storybook framing that bridges text spreads into the
   // illustrated castle and workshop spreads while staying clear of the gutter.
   c.save();
@@ -242,43 +185,43 @@ export class BookScene{
    c.lineTo(a+fr,b+fh);c.quadraticCurveTo(a,b+fh,a,b+fh-fr);
    c.lineTo(a,b+fr);c.quadraticCurveTo(a,b,a+fr,b);c.stroke();
   };
-  drawFrame(0,pink?'rgba(234,154,190,0.56)':'rgba(155,172,218,0.48)',2.4);
-  drawFrame(14,pink?'rgba(150,192,242,0.58)':'rgba(227,168,192,0.52)',1.6,[7,7]);
+  drawFrame(0,'rgba(234,154,190,0.56)',2.4);
+  drawFrame(14,'rgba(150,192,242,0.58)',1.6,[7,7]);
   c.setLineDash([]);
   const corners=[[x0+24,y0+24,1,1],[x0+w-24,y0+24,-1,1],[x0+24,y0+h-24,1,-1],[x0+w-24,y0+h-24,-1,-1]];
   for(const [cx,cy,sx,sy] of corners){
    c.save();c.translate(cx,cy);c.scale(sx,sy);
-   c.strokeStyle=pink?'rgba(196,164,234,0.68)':'rgba(148,162,212,0.58)';c.lineWidth=2.1;c.lineCap='round';
+   c.strokeStyle='rgba(196,164,234,0.68)';c.lineWidth=2.1;c.lineCap='round';
    c.beginPath();c.moveTo(4,48);c.bezierCurveTo(4,16,16,4,48,4);c.stroke();
-   c.strokeStyle=pink?'rgba(242,206,118,0.82)':'rgba(218,181,122,0.72)';c.lineWidth=1.8;
+   c.strokeStyle='rgba(242,206,118,0.82)';c.lineWidth=1.8;
    c.beginPath();c.moveTo(14,34);c.bezierCurveTo(14,18,18,14,34,14);c.stroke();
-   c.fillStyle=pink?'rgba(240,158,194,0.84)':'rgba(235,165,193,0.78)';
+   c.fillStyle='rgba(240,158,194,0.84)';
    c.beginPath();c.arc(14,14,4.2,0,Math.PI*2);c.fill();
    c.restore();
   }
   const mid=530;
   // Upper dainty ribbon-bow & filigree crest above the page label
   c.save();c.translate(mid,466);
-  c.strokeStyle=pink?'rgba(236,196,110,0.78)':'rgba(215,179,122,0.68)';c.lineWidth=1.8;c.lineCap='round';
+  c.strokeStyle='rgba(236,196,110,0.78)';c.lineWidth=1.8;c.lineCap='round';
   c.beginPath();c.moveTo(-125,0);c.quadraticCurveTo(-70,-12,-28,0);c.moveTo(28,0);c.quadraticCurveTo(70,-12,125,0);c.stroke();
-  c.fillStyle=pink?'rgba(245,172,204,0.72)':'rgba(238,176,200,0.62)';
-  c.strokeStyle=pink?'rgba(192,148,214,0.62)':'rgba(150,136,190,0.55)';c.lineWidth=1.6;
+  c.fillStyle='rgba(245,172,204,0.72)';
+  c.strokeStyle='rgba(192,148,214,0.62)';c.lineWidth=1.6;
   c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-18,-16,-30,10,-6,6);c.closePath();c.fill();c.stroke();
   c.beginPath();c.moveTo(0,0);c.bezierCurveTo(18,-16,30,10,6,6);c.closePath();c.fill();c.stroke();
-  c.beginPath();c.arc(0,1,4.5,0,Math.PI*2);c.fillStyle=pink?'rgba(244,210,118,0.92)':'rgba(219,181,120,0.82)';c.fill();
+  c.beginPath();c.arc(0,1,4.5,0,Math.PI*2);c.fillStyle='rgba(244,210,118,0.92)';c.fill();
   c.restore();
   // Fine stitched divider between eyebrow and main heading
   c.save();c.translate(mid,606);
-  c.strokeStyle=pink?'rgba(156,194,242,0.68)':'rgba(167,183,224,0.58)';c.lineWidth=1.6;
+  c.strokeStyle='rgba(156,194,242,0.68)';c.lineWidth=1.6;
   c.beginPath();c.moveTo(-78,0);c.lineTo(-18,0);c.moveTo(18,0);c.lineTo(78,0);c.stroke();
-  c.fillStyle=pink?'rgba(202,168,236,0.84)':'rgba(227,164,191,0.78)';
+  c.fillStyle='rgba(202,168,236,0.84)';
   c.beginPath();c.moveTo(0,-7);c.lineTo(7,0);c.lineTo(0,7);c.lineTo(-7,0);c.closePath();c.fill();
   c.restore();
   // Closing floral scroll & heart tailpiece below heading
   c.save();c.translate(mid,872);
-  c.strokeStyle=pink?'rgba(194,166,232,0.62)':'rgba(164,178,220,0.55)';c.lineWidth=1.7;c.lineCap='round';
+  c.strokeStyle='rgba(194,166,232,0.62)';c.lineWidth=1.7;c.lineCap='round';
   c.beginPath();c.moveTo(-110,0);c.bezierCurveTo(-64,14,-34,-12,-14,0);c.moveTo(14,0);c.bezierCurveTo(34,-12,64,14,110,0);c.stroke();
-  c.fillStyle=pink?'rgba(242,158,194,0.85)':'rgba(235,162,190,0.78)';
+  c.fillStyle='rgba(242,158,194,0.85)';
   c.beginPath();c.moveTo(0,6);c.bezierCurveTo(-10,-3,-10,-12,0,-6);c.bezierCurveTo(10,-12,10,-3,0,6);c.fill();
   c.restore();
   c.restore();
