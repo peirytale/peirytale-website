@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-TW" data-theme="pink">
+<html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -47,7 +47,6 @@
       animation:story-breathe 2600ms ease-in-out infinite;
     }
     .loading-ornament svg{width:54px;height:50px;display:block;overflow:visible}
-    .loading-ornament .classic-spark{display:none}
     .loading-brand{
       height:18px;line-height:18px;margin:0 0 10px;
       font:italic 13px/18px 'Fraunces','GenWanMin2TW',serif;letter-spacing:.12em;color:#a87298;
@@ -79,58 +78,18 @@
     }
     .loading-card button[hidden]{display:none}
 
-    /* Mist (soft sky-blue) loading theme */
-    html[data-theme=mist] .loading-screen{
-      background:
-        radial-gradient(circle at 22% 20%,rgba(232,244,255,.94) 0%,transparent 52%),
-        radial-gradient(circle at 78% 80%,rgba(208,229,254,.88) 0%,transparent 54%),
-        linear-gradient(155deg,#eef5ff 0%,#e6f0fe 54%,#eef1fd 100%);
-      color:#3f4972;
-    }
-    html[data-theme=mist] .loading-card{
-      background:linear-gradient(180deg,#ffffff,#f3f8ff);border-color:#bcd2f3;
-      box-shadow:0 20px 54px rgba(72,94,148,.14),0 3px 10px rgba(154,186,232,.18),inset 0 0 0 6px #ffffff;
-    }
-    html[data-theme=mist] .loading-card::before{border-color:rgba(154,186,232,.66)}
-    html[data-theme=mist] .loading-brand{color:#7284b5}
-    html[data-theme=mist] .loading-card h1{color:#3f4972}
-    html[data-theme=mist] .loading-card p:not(.loading-brand){color:#616e9a}
-    html[data-theme=mist] .loading-card progress{border-color:#c8daf5;background:#ebf3fe}
-    html[data-theme=mist] .loading-card progress::-webkit-progress-bar{background:#ebf3fe}
-    html[data-theme=mist] .loading-card progress::-webkit-progress-value{background:linear-gradient(90deg,#8cb7ee,#b4a8e6,#e4c488)}
-    html[data-theme=mist] .loading-card progress::-moz-progress-bar{background:linear-gradient(90deg,#8cb7ee,#b4a8e6,#e4c488)}
-
-    /* Classic (original beige/brown) loading theme */
-    html[data-theme=classic] .loading-screen{
-      background:#eeeae2;color:#725f5d;
-      font-family:Georgia,'Noto Serif CJK TC','Noto Serif TC','Songti TC',serif;
-    }
-    html[data-theme=classic] .loading-card{
-      background:transparent;border:0;border-radius:0;box-shadow:none;
-    }
-    html[data-theme=classic] .loading-card::before{display:none}
-    html[data-theme=classic] .loading-ornament svg{display:none}
-    html[data-theme=classic] .loading-ornament .classic-spark{display:block;font:36px Georgia;color:#b2948c}
-    html[data-theme=classic] .loading-brand{font:10px/16px Georgia;letter-spacing:.25em;text-transform:uppercase;color:#9f8980}
-    html[data-theme=classic] .loading-card h1{font-weight:400;color:#725f5d}
-    html[data-theme=classic] .loading-card p:not(.loading-brand){color:#88796d}
-    html[data-theme=classic] .loading-card progress{height:3px;border:0;background:#dcd4c8}
-    html[data-theme=classic] .loading-card progress::-webkit-progress-bar{background:#dcd4c8}
-    html[data-theme=classic] .loading-card progress::-webkit-progress-value{background:#a98781}
-    html[data-theme=classic] .loading-card progress::-moz-progress-bar{background:#a98781}
-    html[data-theme=classic] .loading-card button{background:none;border:0;border-bottom:1px solid #ad9690;border-radius:0;color:#725f5d}
-
     @keyframes story-breathe{0%,100%{opacity:.78;transform:translateY(0) scale(.96)}50%{opacity:1;transform:translateY(-2px) scale(1.03)}}
     @media(prefers-reduced-motion:reduce){.loading-screen,.loading-card{transition:none}.loading-ornament{animation:none}}
   </style>
-  <script type="module" crossorigin src="/peirytale-website/assets/index-Dyhodlof.js"></script>
-  <link rel="stylesheet" crossorigin href="/peirytale-website/assets/index-Can4NZim.css">
+  <script type="module" crossorigin src="/peirytale-website/assets/book-CgxcHbaP.js"></script>
+  <link rel="modulepreload" crossorigin href="/peirytale-website/assets/font-preview-Xy5Qzdxn.js">
+  <link rel="stylesheet" crossorigin href="/peirytale-website/assets/font-preview-DyF1MxGx.css">
+  <link rel="stylesheet" crossorigin href="/peirytale-website/assets/book-C2QaA7jF.css">
 </head>
 <body>
   <section id="loading-screen" class="loading-screen boot-screen" role="status" aria-live="polite">
     <div class="loading-card">
       <div class="loading-ornament" aria-hidden="true">
-        <span class="classic-spark">✧</span>
         <svg viewBox="0 0 64 58" fill="none">
           <circle cx="32" cy="29" r="24" fill="#fff6cc" opacity=".82"/>
           <path d="M18 44V30h7v3.5h14V30h7v14z" fill="#fbd7e6" stroke="#6c4d84" stroke-width="1.6" stroke-linejoin="round"/>
@@ -150,7 +109,7 @@
       <button id="loading-retry" hidden></button>
     </div>
   </section>
-  <script>try{const q=new URLSearchParams(location.search);const th=q.get('theme')||localStorage.getItem('peiry-theme');if(th==='pink'||th==='mist'||th==='classic'){document.documentElement.dataset.theme=th;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',th==='classic'?'#f2ecdf':th==='mist'?'#f5f1fa':'#fdf1f6');}if((q.get('lang')||localStorage.getItem('peiry-language'))==='en'){document.documentElement.lang='en';document.querySelector('#loading-title').textContent='Preparing your story';document.querySelector('#loading-detail').textContent='Preparing the storybook and castle illustration';}}catch{}</script>
+  <script>try{const q=new URLSearchParams(location.search);if((q.get('lang')||localStorage.getItem('peiry-language'))==='en'){document.documentElement.lang='en';document.querySelector('#loading-title').textContent='Preparing your story';document.querySelector('#loading-detail').textContent='Preparing the storybook and castle illustration';}}catch{}</script>
   <div id="app"></div>
   <noscript><style>.boot-screen{display:none}</style><h1>peiry tale</h1><p>把生活剪裁成喜歡的樣子</p><p>I / prologue — 日常，也值得寫成童話。</p><p>Shape everyday life into what you love. Everyday life deserves a fairytale, too.</p></noscript>
 </body>
