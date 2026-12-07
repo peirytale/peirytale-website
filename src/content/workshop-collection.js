@@ -81,7 +81,7 @@ export const fabrics = [
   {id:'fabric-stationery',texture:'swatch-stationery',name:words('鉛筆盒裡的文具','Inside the pencil case')},
 
 ];
-export const journal = words('把喜歡的日子做出來', 'Making a life by hand');
+export const journal = words('從第一針說起', 'It Began with a Stitch');
 export const sewing = [
   {id:'castle-mark',mediaLabel:'brandMark',name:words('Peiry Tale 的粉色城堡','The pink Peiry Tale castle'),
    title:words('Pei 和 Cary 的名字裡',

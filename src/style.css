@@ -1,10 +1,6 @@
 /* Peiry Tale pink macaron palette */
 :root{
   --font-brand:'Fraunces','GenWanMin2TW',serif;
-  --font-page:'GenWanMin2TW','Noto Serif CJK TC','Songti TC',serif;
-  --font-display:var(--font-page);
-  --font-body:'GenWanMin2TW','Noto Serif CJK TC','Songti TC',serif;
-  --font-ui:'GenWanMin2TW','Noto Serif CJK TC','Songti TC',serif;
   --pt-bg:#fdf0f6;
   --pt-paper:#fffcfe;
   --pt-paper-warm:#fff6fa;
@@ -32,7 +28,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--pt-bg);color:var(--pt-ink)}
 button,a{-webkit-tap-highlight-color:transparent;color:inherit}
-button{font:inherit;cursor:pointer;background:none;border:0}
+button,select{font:inherit;font-family:var(--font-ui)}
+button{cursor:pointer;background:none;border:0}
 a{text-decoration:none}
 button:focus-visible,a:focus-visible{outline:2px solid var(--pt-rose);outline-offset:4px}
 
@@ -72,10 +69,6 @@ header{
 .wordmark-name strong{
   font:600 24px/1.1 var(--font-brand);letter-spacing:-.01em;color:#6c3b64;
 }
-.wordmark-name span{
-  display:block;margin-top:2px;
-  font:italic 11.5px/1.25 var(--font-brand);letter-spacing:.05em;color:#a87196;
-}
 
 header nav{display:flex;align-items:center;gap:9px}
 button{min-height:44px;padding:10px 12px}
@@ -98,14 +91,6 @@ header .nav-charm:hover,header .nav-charm:focus-visible{
   box-shadow:0 6px 18px rgba(199,85,132,.18),inset 0 1px 0 #fff;
   color:var(--pt-rose);
 }
-header .font-picker{position:relative;gap:5px;padding-inline:10px;cursor:pointer}
-.font-picker select{
-  max-width:10.5rem;padding:3px 0;border:0;background:transparent;
-  color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;
-}
-.font-picker:has(select:focus-visible){outline:2px solid var(--pt-rose);outline-offset:3px}
-.font-picker select:focus-visible{outline:none}
-.font-preview-mark{display:none}
 header .nav-icon{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 header [data-action=music][aria-pressed=true]{
   background:linear-gradient(180deg,#fff6fa,#fce3ef);
@@ -174,7 +159,7 @@ html[data-renderer=fallback] .open-book{top:calc(50% + min(36.3vw,230.36px) + 12
   font:600 17px/1.25 var(--font-display);letter-spacing:.08em;color:#683359;
 }
 .open-spark{color:var(--pt-gold);font-size:11px}
-.open-help{font:500 13.5px/1.35 var(--font-body);letter-spacing:.04em;color:#8e6083}
+.open-help{font:500 13.5px/1.35 var(--font-ui);letter-spacing:.04em;color:#8e6083}
 .open-book:hover,.open-book:focus-visible{
   transform:translateX(-50%) translateY(-2px);
   border-color:#df7fa9;
@@ -219,7 +204,7 @@ html[data-renderer=fallback] .rotation-arrows{display:none}
 .page-copy .printed-label,.page-copy .printed-heading{
   position:absolute;left:var(--printed-center,51.7578125%);width:88%;
   transform:translate(-50%,-50%);margin:0;
-  font-family:var(--font-page);font-style:normal;font-weight:400;letter-spacing:0;
+  font-family:var(--font-display);font-style:normal;font-weight:400;letter-spacing:0;
 }
 .page-copy .printed-label{top:var(--printed-label-top,39.34659%);font-size:clamp(14px,1.7vw,24px);line-height:1;color:#9a6a8c}
 .page-copy .printed-heading{top:var(--printed-heading-top,49.00568%);font-size:clamp(18px,3vw,42px);line-height:1.6;color:var(--pt-ink)}
@@ -253,7 +238,7 @@ html[data-renderer=fallback] .rotation-arrows{display:none}
 .contents-chapters a{
   display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:44px;
   border-radius:14px;border:1px solid transparent;
-  font:500 16.5px/1.35 var(--font-body);color:var(--pt-ink);
+  font:500 16.5px/1.35 var(--font-ui);color:var(--pt-ink);
   background:rgba(255,255,255,.62);
   transition:background .18s ease,border-color .18s ease,transform .18s ease,color .18s ease;
 }
@@ -289,7 +274,7 @@ html[data-renderer=fallback] .rotation-arrows{display:none}
 .endpapers-links a{
   display:inline-flex;align-items:center;min-height:38px;padding:5px 13px;
   border-radius:999px;border:1px solid #cce0f8;background:#f2f8ff;
-  font:500 13.5px/1.25 var(--font-body);color:var(--pt-ink-soft);
+  font:500 13.5px/1.25 var(--font-ui);color:var(--pt-ink-soft);
   transition:background .18s ease,border-color .18s ease,color .18s ease;
 }
 .endpapers-links a:hover,.endpapers-links a[aria-current]{
@@ -499,24 +484,11 @@ html[lang=en] .workshop-glow-prompt{font-size:15px;letter-spacing:.02em;font-sty
 /* ============================================================================
    RESPONSIVE: Mobile Portrait & Narrow Screens
    ============================================================================ */
-@media(max-width:1000px){
-  header .font-picker{padding-right:9px}
-  .font-picker::after{
-    content:"";width:5px;height:5px;flex:none;margin:-3px 1px 0;
-    border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);
-  }
-  .font-picker select{position:absolute;inset:0;width:100%;height:100%;max-width:none;opacity:0;font-size:16px}
-  header .font-preview-link{min-width:32px;padding-inline:5px}
-  .font-preview-label{display:none}
-  .font-preview-mark{display:inline}
-}
-
 @media(max-width:760px){
   header{top:10px;left:10px;right:10px;gap:4px}
   .wordmark{gap:5px;padding:2px 2px 2px 0}
   .wordmark-medallion{width:30px;height:30px}
   .wordmark-name strong{font-size:15.5px}
-  .wordmark-name span{font-size:8px;letter-spacing:0}
   header nav{gap:3px}
   header .nav-charm{min-height:33px;padding:4px 7px;font-size:12.5px;gap:3px}
   header .nav-icon{display:none}
@@ -550,16 +522,8 @@ html[lang=en] .workshop-glow-prompt{font-size:15px;letter-spacing:.02em;font-sty
   header{left:5px;right:5px}
   .wordmark-medallion{width:25px;height:25px}
   .wordmark-name strong{font-size:13px}
-  .wordmark-name span{display:none}
   header nav{gap:2px}
   header .nav-charm{padding-inline:5px;font-size:12px}
-  header .font-picker{gap:2px}
-  header .font-preview-link{min-width:27px}
-}
-
-@media(max-width:350px){
-  .wordmark-medallion{width:29px;height:29px}
-  .wordmark-name{display:none}
 }
 
 /* Short landscape viewports */
@@ -567,7 +531,6 @@ html[lang=en] .workshop-glow-prompt{font-size:15px;letter-spacing:.02em;font-sty
   header{top:5px}
   .wordmark-medallion{width:32px;height:32px}
   .wordmark-name strong{font-size:17px}
-  .wordmark-name span{display:none}
   header .nav-charm{min-height:34px;padding:4px 10px;font-size:11px}
   .open-book{top:calc(50% + var(--book-height)/2 + 2px);min-height:32px;padding:5px 16px;gap:1px}
   .open-main{font-size:12px}

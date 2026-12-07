@@ -13,6 +13,7 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="%BASE_URL%assets/font-fraunces.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="%BASE_URL%assets/font-genwanmin-m.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="%BASE_URL%assets/font-genwanmin-sb.woff2">
+  <link rel="stylesheet" href="/src/fonts.css">
   <style>
     @font-face{font-family:'Fraunces';src:url('%BASE_URL%assets/font-fraunces.woff2') format('woff2');font-weight:400 700;font-style:normal;font-display:swap}
     @font-face{font-family:'Fraunces';src:url('%BASE_URL%assets/font-fraunces-italic.woff2') format('woff2');font-weight:400 600;font-style:italic;font-display:swap}
@@ -26,7 +27,7 @@
         radial-gradient(circle at 80% 18%,rgba(241,228,255,.72) 0%,transparent 48%),
         linear-gradient(155deg,#fff4f8 0%,#fdecf4 52%,#fbf2fa 100%);
       color:#5a3552;text-align:center;
-      font-family:'GenWanMin2TW','Noto Serif CJK TC','Songti TC',serif;
+      font-family:var(--font-body);
       opacity:1;transition:opacity 900ms ease;
     }
     .loading-screen[hidden]{display:none}
@@ -53,7 +54,7 @@
     }
     .loading-card h1{
       height:34px;line-height:34px;margin:0 0 8px;
-      font-size:24px;font-weight:600;letter-spacing:.06em;color:#5a3552;
+      font-family:var(--font-display);font-size:24px;font-weight:600;letter-spacing:.06em;color:#5a3552;
     }
     .loading-card p:not(.loading-brand){
       height:44px;line-height:22px;margin:0 0 18px;

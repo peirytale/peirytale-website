@@ -10,7 +10,7 @@ const hotspots=[{id:'__floor__',polygon:room.floor},...objects].map(({id,polygon
  return {id,x,y,width,height,clipPath};
 });
 const rect=(x,y,width,height)=>({left:`${x}px`,top:`${y}px`,width:`${width}px`,height:`${height}px`});
-const doorwayWaitDelay=5000;
+const doorwayWaitDelay=2000;
 
 export class WorkshopUI{
  constructor(stage,book,chapter,getLanguage,announce){this.book=book;this.chapter=chapter;this.lang=getLanguage;this.announce=announce;this.root=document.createElement('section');this.root.id='workshop-ui';this.root.hidden=true;stage.append(this.root);this.viewer=new CollectionViewer(stage,{onClose:()=>this.closeDescription(),onOutfit:()=>chapter.actor.changeOutfit()});this.abort=new AbortController();this.root.addEventListener('click',event=>{const b=event.target.closest('button');if(!b)return;if(b.hasAttribute('data-floor')){const q=event.detail?this.book.unprojectPagePoint(event.clientX,event.clientY):toPage(room.entry);if(q)this.walk([room.crop[0]+q[0]/960*room.crop[2],room.crop[1]+q[1]/672*room.crop[3]]);return;}if(b.matches('[data-teacup-outfit],[data-guide-outfit]')){

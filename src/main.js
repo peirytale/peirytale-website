@@ -1,8 +1,6 @@
 import './style.css';
-import './font-preview/faces.css';
 import {idle,setAnimationProbe} from './idle.js';
 import {copy,sequence,pageTypography,pageTextRows,chapterIndex,readingViewCopy} from './content/book.js';
-import {fontCandidates,fontPickerCopy} from './content/font-preview.js';
 import {BookScene} from './book-scene.js';
 import {Music} from './music.js';
 import {pageFilmCopy,castlePrologue} from './content/page-film.js';
@@ -17,11 +15,6 @@ const app=document.querySelector('#app');
 const stored=(k,d)=>{try{return localStorage.getItem(k)||d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 const params = new URLSearchParams(location.search);
-const fontIds = new Set(fontCandidates.map(({id}) => id));
-const linkedFont = params.get('font');
-const savedFont = stored('peiry-font', 'current');
-let readingFont = fontIds.has(linkedFont) ? linkedFont : fontIds.has(savedFont) ? savedFont : 'current';
-document.documentElement.dataset.fontChoice = readingFont;
 let lang=params.get('lang')||stored('peiry-language','zh-TW');if(!copy[lang])lang='zh-TW';
 const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=motionQuery.matches;
@@ -115,7 +108,7 @@ function positionFallback(){
 }
 const castleHit=document.createElement('button');
 castleHit.id='castle-enter';castleHit.hidden=true;castleHit.dataset.action='castle-enter';app.querySelector('.stage').append(castleHit);
-let announcedAdventure='idle',castleHitProjection;
+let announcedAdventure='idle',castleHitProjection,pendingDoorEntry=false;
 function syncAdventureUI(state){
  if(!scene)return;
  if(state){
@@ -130,6 +123,7 @@ function syncAdventureUI(state){
  const visible=startupReady&&index===4&&!turning&&!contents&&!playing&&canvas.dataset.rigHandoff==='complete';
  if(visible&&!quiet&&!adventure?.approachReady)prepareGate();
  castleHit.hidden=!visible||(!quiet&&!adventure?.approachReady)||!adventure?.loaded||chapter?.mode!=='castle';castleHit.disabled=adventure?.state!=='idle';castleHit.setAttribute('aria-label',adventureCopy[lang].enter);
+ if(pendingDoorEntry&&!castleHit.hidden&&!castleHit.disabled){pendingDoorEntry=false;adventure.start();}
  if(visible&&castleHitProjection!==scene.layout){castleHitProjection=scene.layout;const points=adventureConfig.hitPolygon.map(scene.pageProjection()),xs=points.map(p=>p.x),ys=points.map(p=>p.y),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top;Object.assign(castleHit.style,{left:`${left}px`,top:`${top}px`,width:`${w}px`,height:`${h}px`,clipPath:`polygon(${points.map(p=>`${(p.x-left)/w*100}% ${(p.y-top)/h*100}%`).join(',')})`});}
 }
 function refreshChapter(){workshopUI?.positionGuide();if(scene&&chapter&&scene.pageFilm===chapter)scene.updatePageFilmMaps();}
@@ -166,7 +160,18 @@ function updateMusic(state){
 }
 function forwardLocked(){return index===4&&Boolean(scene)&&!quiet&&(!film||!film.complete);}
 function syncNavigation(){const next=ui.querySelector('[data-action=next]');if(next)next.disabled=turning||forwardLocked();canvas.dataset.nextLocked=String(forwardLocked());}
-function advance(){if(!forwardLocked())go(targetIndex===5?-1:targetIndex+1);}
+function advance(){
+ if(forwardLocked())return;
+ if(scene&&targetIndex===4){
+  if(index!==4||turning)return;
+  if(!adventure||adventure.state==='idle'){
+   pendingDoorEntry=true;
+   syncAdventureUI();
+  }
+  return;
+ }
+ go(targetIndex===5?-1:targetIndex+1);
+}
 let prioritizeRig;
 let rigDemanded=false;
 const rigDemand=new Promise(resolve=>{prioritizeRig=resolve;});
@@ -236,10 +241,24 @@ async function handoffRig(){
  if(intent!==handoffIntent||rig.disposed||film.disposed)return;scene.attachPageFilm(chapter);rig.resume();chapter.setActive(startupReady&&index===4&&!turning&&!contents&&!playing,quiet);canvas.dataset.rigHandoff='complete';syncAdventureUI();
  }catch(error){rigHandoff=false;console.warn('Local castle animation unavailable; keeping completed artwork.',error.message);}
 }
+const castleLoadingDelay=2000;
+let castleLoadingTimer=null,castleLoadingElapsed=false;
 function syncCastleLoading(){
- const visible=Boolean(scene&&startupReady&&index===4&&!turning&&!contents&&!quiet&&!film?.complete&&!film?.frames);
- castleLoading.hidden=!visible;
- if(!visible)return;
+ const waiting=scene&&startupReady&&index===4&&!turning&&!contents&&!playing&&!quiet&&!film?.complete&&!film?.frames;
+ if(!waiting){
+  clearTimeout(castleLoadingTimer);
+  castleLoadingTimer=null;
+  castleLoadingElapsed=false;
+ }else if(!castleLoadingElapsed&&castleLoadingTimer===null){
+  castleLoadingTimer=setTimeout(()=>{
+   castleLoadingTimer=null;
+   castleLoadingElapsed=true;
+   syncCastleLoading();
+  },castleLoadingDelay);
+ }
+ const hidden=!castleLoadingElapsed;
+ if(castleLoading.hidden!==hidden)castleLoading.hidden=hidden;
+ if(hidden)return;
  if(castleLoading.lang!==lang){castleLoading.lang=lang;castleLoading.firstElementChild.textContent=pageFilmCopy[lang].preparing;}
  const point=scene.pageProjection()([480,336]),margin=Math.min(125,stage.clientWidth/2);
  castleLoading.style.left=`${Math.max(margin,Math.min(stage.clientWidth-margin,point.x))}px`;
@@ -290,13 +309,7 @@ function render(){
  ui.dataset.playing=String(playing);ui.dataset.page=page?.id||'cover';ui.classList.toggle('turning',turning);
  const storyChapters=t.chapters.filter(p=>p.id!=='endpapers'&&p.id!=='first-leaf');
  const bindingChapters=t.chapters.filter(p=>p.id==='endpapers'||p.id==='first-leaf');
- const fontLabel = fontPickerCopy[lang];
- const fontPicker = `<label class="nav-charm font-picker"><span aria-hidden="true">${fontLabel.label}</span>
-  <select data-reading-font aria-label="${fontLabel.accessible}">${fontCandidates.map(({id,name,englishName}) =>
-   `<option value="${id}"${id===readingFont?' selected':''}>${e(lang==='en'?englishName:name)}</option>`).join('')}</select></label>
-  <a class="nav-charm font-preview-link" href="${import.meta.env.BASE_URL}font-preview.html?lang=${lang}" aria-label="${fontLabel.previewLabel}" title="${fontLabel.previewLabel}">
-   <span class="font-preview-label">${fontLabel.preview}</span><span class="font-preview-mark" aria-hidden="true">Aa</span></a>`;
- ui.innerHTML=`<header><a href="#cover" class="wordmark" aria-label="Peiry Tale"><span class="wordmark-medallion"><img src="${import.meta.env.BASE_URL}assets/brand-logo.webp" alt="" width="48" height="48"></span><span class="wordmark-name"><strong>Peiry Tale</strong><span>The Everyday Fairytale</span></span></a><nav aria-label="${t.contents}">${fontPicker}<button class="nav-charm" data-action="contents" aria-expanded="${contents}"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.8C5.2 4 7.8 4.2 10 5.8c2.2-1.6 4.8-1.8 7-1v10.2c-2.2-.8-4.8-.6-7 1-2.2-1.6-4.8-1.8-7-1z"/><path d="M10 5.8v10.2"/></svg><span>${t.contents}</span></button><button class="nav-charm" data-action="language"><span>${t.language}</span></button><button class="nav-charm" data-action="music" aria-label="${music.enabled?t.musicOff:t.musicOn}" aria-pressed="${music.enabled}"><svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H2v6h3l5 4Z"/><path class="music-waves" d="M14 8q4 4 0 8M17 5q7 7 0 14"/><path class="music-muted" d="m14 9 6 6m0-6-6 6"/></svg><span class="music-label">${music.enabled?t.musicOff:t.musicOn}</span></button></nav></header>
+ ui.innerHTML=`<header><a href="#cover" class="wordmark" aria-label="Peiry Tale"><span class="wordmark-medallion"><img src="${import.meta.env.BASE_URL}assets/brand-logo.webp" alt="" width="48" height="48"></span><span class="wordmark-name"><strong>Peiry Tale</strong></span></a><nav aria-label="${t.contents}"><button class="nav-charm" data-action="contents" aria-expanded="${contents}"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.8C5.2 4 7.8 4.2 10 5.8c2.2-1.6 4.8-1.8 7-1v10.2c-2.2-.8-4.8-.6-7 1-2.2-1.6-4.8-1.8-7-1z"/><path d="M10 5.8v10.2"/></svg><span>${t.contents}</span></button><button class="nav-charm" data-action="language"><span>${t.language}</span></button><button class="nav-charm" data-action="music" aria-label="${music.enabled?t.musicOff:t.musicOn}" aria-pressed="${music.enabled}"><svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H2v6h3l5 4Z"/><path class="music-waves" d="M14 8q4 4 0 8M17 5q7 7 0 14"/><path class="music-muted" d="m14 9 6 6m0-6-6 6"/></svg><span class="music-label">${music.enabled?t.musicOff:t.musicOn}</span></button></nav></header>
  ${index<0?`<section class="cover-ui" aria-label="Peiry Tale"><div class="fallback-cover" aria-hidden="true"></div></section><div class="book-rotation" tabindex="0" role="group" aria-label="${t.rotateBook}" aria-describedby="rotation-help"></div><span id="rotation-help" class="sr-only">${t.rotateHelp}</span>`:
  `<section class="spread" aria-label="${page.label}" aria-busy="${turning}" data-left="${page.left}" data-right="${page.right}">${page.id==='castle'?`<p class="sr-only">${pageFilmCopy[lang].description} ${castlePrologue[lang].lines.join(' ')}</p>${!scene?`<img class="page-film-fallback" src="${import.meta.env.BASE_URL}assets/castle-page-fallback.webp" alt="" aria-hidden="true">`:""}`:''}<div class="fallback-leaf left-leaf ${page.left}" aria-hidden="true"></div><div class="right-leaf ${page.right}"><div class="page-copy" ${page.heading?'':'hidden'}><p class="printed-label eyebrow">${e(printed.label)}</p><h1 id="page-title" class="printed-heading ${page.id==='title-page'?'page-subtitle':''}" tabindex="-1">${printed.lines.map(line=>`<span class="printed-line">${e(line)}</span>`).join(' ')}</h1></div></div></section>
  <div class="page-turn-zones"><button class="page-hit left-hit" data-action="previous" aria-label="${index===0?t.cover:t.previous}" ${turning?'disabled':''}></button><button class="page-hit right-hit" data-action="next" aria-label="${index===5?t.cover:t.next}" ${turning?'disabled':''}></button></div>
@@ -315,18 +328,10 @@ window.addEventListener('resize',()=>{if(!scene)positionFallback();});
 function announce(){document.querySelector('#announcement').textContent=index<0?copy[lang].cover:index===5?workshopCopy[lang].title:index===4&&filmCompletionAnnounced?pageFilmCopy[lang].finished:copy[lang].chapters[index].label;}
 function address(){
  const query = new URLSearchParams({lang});
- if (readingFont !== 'current' || fontIds.has(linkedFont)) query.set('font', readingFont);
  if (rigTest) query.set('rig-test', '1');
  else if (filmTest) query.set('film-test', '1');
  history.replaceState(null, '', `?${query}#${index<0?'cover':copy[lang].chapters[index].id}`);
 }
-ui.addEventListener('change', ({target}) => {
- if (!target.matches('[data-reading-font]') || !fontIds.has(target.value)) return;
- readingFont = target.value;
- document.documentElement.dataset.fontChoice = readingFont;
- save('peiry-font', readingFont);
- address();
-});
 async function stop(){run++;playing=false;scene?.setPaused(false);await scene?.finishMotion();index=targetIndex;turning=false;}
 async function move(next,{immediate=false,duration=sequence.leafTurn,ticket=null}={}){
  const page=copy[lang].chapters[next];readingCenter=null;targetIndex=next;turning=true;render();
@@ -349,6 +354,7 @@ async function prepareWorkshopTarget(ticket){
 }
 async function go(next,{immediate=false,duration=sequence.leafTurn,fromDoor=false}={}){
  if(next<-1||next>=copy[lang].chapters.length)return null;
+ pendingDoorEntry=false;
  castleWorkshopEntry=fromDoor;
  const ticket=++navigation;if(!fromDoor)workshopBridge=null;directWorkshop=next===5;
  await stop();if(ticket!==navigation)return null;
