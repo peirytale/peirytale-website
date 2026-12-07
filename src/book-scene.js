@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {PageFilmCompositor} from './page-film/compositor.js';
 import {decodePageFilm,completionShader} from './page-film/shader.js';
 import {completionEffect} from './content/page-film.js';
-import {pageTypography,pageTextRows,pageStackAmount,pageHint} from './content/book.js';
+import {copy,pageTypography,pageTextRows,pageStackAmount,pageHint} from './content/book.js';
 import {followReadingFrame,isPortraitBook,overviewFrame,readingFrame,readingZoomDuration,zoomReadingFrame} from './reading-frame.js';
 import {ClothCase,FRONT_BOARD_THICKNESS} from './cloth-case.js';
 import {createBookMarker,markerAttachment,createSpineBacking,updateSpineBacking} from './book-marker.js';
@@ -308,15 +308,17 @@ export class BookScene{
    this.setPageHintUnderlay(false);
    this.canvas.dataset.pageHint='off';this.canvas.dataset.curlStrength='0.0000';this.renderer.shadowMap.needsUpdate=true;this.dirty=true;return;
   }
-  const revealed=this.page.id==='prologue'?'castle':null;
+  const revealed=copy[this.lang].chapters[this.chapter+1];
+  if(!revealed)return;
   this.pendingCurl=null;this.hint={elapsed:0,started:null,revealed};this.hintStrength=0;this.canvas.dataset.pageHint='waiting';this.canvas.dataset.curlStrength='0.0000';
-  const sheet=this.sheets[0];sheet.material[0].map=this.texture(this.page.right,this.page,this.lang);sheet.material[1].map=this.texture('white');this.setFilmLayer(sheet.material[0],this.page.id,1);this.setFilmLayer(sheet.material[1],revealed,-1,true);
+  const sheet=this.sheets[0];sheet.material[0].map=this.texture(this.page.right,this.page,this.lang);sheet.material[1].map=this.texture(revealed.left);this.setFilmLayer(sheet.material[0],this.page.id,1);this.setFilmLayer(sheet.material[1],revealed.id,-1,true);
   sheet.geometry=this.curlGeometry;this.preparePageCurl();this.dirty=true;
  }
  setPageHintUnderlay(lifted){
   const material=this.blocks[1].material[0];
-  material.map=lifted?this.texture('white'):this.texture(this.page.right,this.page,this.lang);
-  this.setFilmLayer(material,lifted?this.hint.revealed:this.page.id,1);
+  const page=lifted?this.hint.revealed:this.page;
+  material.map=this.texture(page.right,page,this.lang);
+  this.setFilmLayer(material,page.id,1);
  }
  preparePageCurl(){
   const sheet=this.sheets[0],renderer=this.renderer;

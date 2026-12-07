@@ -428,6 +428,14 @@ html[data-renderer=fallback] [data-reading-portrait=true] .printed-heading{font-
 [data-reading-portrait=true] .workshop-fallback-tools select{min-height:44px;padding:6px 14px;font-size:13px}
 
 /* Castle drawing poem overlay */
+.castle-film-loading{
+ position:absolute;z-index:4;transform:translate(-50%,-50%);pointer-events:none;
+ width:min(220px,calc(100% - 28px));padding:11px 15px 13px;text-align:center;
+ border:1px solid #efc0d5;border-radius:16px;background:#fffbfded;
+ box-shadow:0 5px 16px #ae71962b;color:var(--pt-ink);font:500 14px/1.4 var(--font-ui);
+}
+.castle-film-loading[hidden]{display:none}
+.castle-film-loading .loading-meter{margin-top:8px}
 .castle-prologue{
   position:absolute;z-index:2;transform:translate(-50%,-50%);isolation:isolate;
   width:max-content;max-width:min(var(--verse-width,84%),27em);text-align:center;

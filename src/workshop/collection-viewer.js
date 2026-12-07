@@ -155,6 +155,10 @@ export class CollectionViewer {
       }
       if(button.hasAttribute('data-step'))this.step(Number(button.dataset.step));
       if(button.hasAttribute('data-teacup-outfit'))onOutfit();
+      if(button.hasAttribute('data-rotate')){
+        const view=button.closest('.object-figure').querySelector('[data-view]');
+        this.rotate(Number(view.dataset.view),Number(button.dataset.rotate)*.18,0);
+      }
       if(button.hasAttribute('data-reset')){
         this.poses=this.initialPoses();this.queuePaint();
       }
@@ -405,7 +409,10 @@ export class CollectionViewer {
       content='<div class="book-volume" aria-hidden="true" style="transform:rotateX('+pitch+'rad) rotateY('+yaw+'rad)"><div class="book-cover front" style="background-image:url('+asset(item.texture)+')"></div><div class="book-cover rear" style="background-image:url('+asset(item.back)+')"></div><i class="book-spine" style="background-image:url('+asset(item.back)+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i><i class="book-ribbon"></i></div>';
     }
     const starlight=kind==='dress'?'<span class="dress-starlight" aria-hidden="true"><i></i><i></i><i></i><i></i></span>':'';
-    return '<figure class="object-figure">'+starlight+'<div class="object-turntable" data-view="'+index+'" tabindex="0" role="group" aria-label="'+item.name[t]+' · '+caption+'" aria-describedby="collection-rotation">'+content+'</div>'+'</figure>';
+    const arrow=(direction,label)=>`<button type="button" class="object-rotate" data-rotate="${direction}" aria-label="${label[t]}"><svg viewBox="0 0 64 72" aria-hidden="true"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19m-8-8 9 9-12 3"/></svg></button>`;
+    return '<figure class="object-figure">'+starlight+'<div class="object-turntable" data-view="'+index+'" tabindex="0" role="group" aria-label="'+item.name[t]+' · '+caption+'" aria-describedby="collection-rotation">'+content+'</div>'+
+      '<span id="collection-rotation" class="sr-only">'+labels.rotate[t]+' · '+labels.keyboard[t]+'</span>'+arrow(-1,labels.rotateLeft)+arrow(1,labels.rotateRight)+
+      '<button type="button" class="object-reset" data-reset aria-label="'+labels.reset[t]+'" title="'+labels.reset[t]+'">↺</button></figure>';
   }
   render(){
     const {lang:t,object,items,index,panel}=this,kind=object.kind,item=items[index];
@@ -420,7 +427,7 @@ export class CollectionViewer {
     if(model){
       const credit=kind==='book'||item.future?'':labels.model[t];
       const attribution=credit?'<small>'+credit+'</small>':'';
-      body='<div class="collection-views">'+this.view(item,0)+'</div><div class="rotation-controls"><span id="collection-rotation"><span class="rot-gem" aria-hidden="true">✧</span>'+labels.rotate[t]+'<span class="keyboard-hint"> · '+labels.keyboard[t]+'</span></span><button type="button" data-reset aria-label="'+labels.reset[t]+'" title="'+labels.reset[t]+'">↺</button></div>'+
+      body='<div class="collection-views">'+this.view(item,0)+'</div>'+
         '<div class="collection-note">'+(item.note?'<p>'+item.note[t]+'</p>':'')+'<div class="collection-meta">'+attribution+source(item.source,labels.original[t])+'</div></div>';
     }else if(kind==='fabric'){
       body='<figure class="cloth-study"><div class="swatch-mount"><span class="swatch-pin" aria-hidden="true"></span><img src="'+asset(item.texture)+'" alt="'+item.name[t]+'"></div></figure>';

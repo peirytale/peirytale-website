@@ -5,6 +5,7 @@ export const labels = {
   fabric: words('布樣冊', 'The swatch book'), machine: words('縫紉手記', 'Sewing journal'),
   front: words('正面起始', 'Front view'), back: words('背面起始', 'Back view'),
   rotate: words('拖曳旋轉', 'Drag to rotate'), keyboard: words('方向鍵微調', 'Arrow keys to turn'),
+  rotateLeft: words('向左旋轉', 'Rotate left'), rotateRight: words('向右旋轉', 'Rotate right'),
   reset: words('回到起始角度', 'Reset angle'), previous: words('上一件', 'Previous item'),
   next: words('下一件', 'Next item'), close: words('回到工坊', 'Back to workshop'),
   model: words('立體習作', 'Model study'), drawing: words('工坊插畫習作', 'Illustrated study'),

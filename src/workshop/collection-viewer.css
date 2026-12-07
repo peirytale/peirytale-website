@@ -145,20 +145,21 @@
   box-shadow:0 12px 30px rgba(176,88,132,.18),inset 0 0 0 3px rgba(255,248,252,.72);
 }
 .collection-panel[data-collection=dress] .object-figure {
-  --light:#fff6e2; --middle:#f3c8dd; --rim:#b586b4;
+  --light:#fff8e9; --middle:#f7d9e8; --rim:#cfadd0;
+  --rotation-ink:#854b72;
   isolation:isolate; overflow:hidden;
   background:
     radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(110,58,96,.38),transparent),
     linear-gradient(116deg,transparent 8%,rgba(255,250,238,.26) 24%,transparent 38%,rgba(255,252,248,.16) 81%,transparent 94%),
     radial-gradient(ellipse 60% 80% at 49% 38%,var(--light) 0%,var(--middle) 50%,transparent 100%),
-    linear-gradient(155deg,#e4afc8,#cfa2ce 54%,var(--rim));
+    linear-gradient(155deg,#f1c8db,#e2bddb 54%,var(--rim));
 }
 .collection-panel[data-item=dress-teacups] .object-figure {
-  --light:#f8e2d6; --middle:#d39fb8; --rim:#946b9e;
+  --middle:#e7bfd2; --rim:#bc93bd;
   background:
-    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(96,54,88,.44),transparent),
-    radial-gradient(ellipse 26% 70% at 50% 49%,rgba(164,112,150,.62),transparent),
-    radial-gradient(ellipse at 22% 16%,#fbf0dc,var(--middle) 58%,var(--rim));
+    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(96,54,88,.34),transparent),
+    radial-gradient(ellipse 26% 70% at 50% 49%,rgba(170,118,155,.42),transparent),
+    radial-gradient(ellipse at 22% 16%,#fff4e2,var(--middle) 58%,var(--rim));
 }
 .collection-panel[data-collection=dress] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
@@ -187,6 +188,7 @@
 
 /* PROP 2: Bookshelf — Macaron Pastel Sky & Lace Keepsake Stage */
 .collection-panel[data-collection=book] .object-figure {
+  --rotation-ink:#536e9e;
   background:
     radial-gradient(ellipse 30% 4.5% at 50% 91%,rgba(96,104,158,.24),transparent 96%),
     radial-gradient(ellipse at 48% 36%,#ffffff 0%,#eef5ff 60%,#dceafd 100%);
@@ -222,23 +224,23 @@
 .paper-bottom {transform:translateY(-50%) rotateX(-90deg) translateZ(calc(var(--height)*.496))}
 .book-ribbon {background:#e78fb7; width:3%; height:15%; top:98%; left:16%; transform:rotate(9deg); transform-origin:top; clip-path:polygon(0 0,100% 0,100% 100%,50% 88%,0 100%)}
 
-/* Rotation Hint Pill */
-.rotation-controls {
-  display:flex; align-items:center; justify-content:center; gap:6px;
-  width:fit-content; margin:10px auto 6px; padding:2px 6px 2px 14px;
-  border-radius:999px;
-  background:rgba(254,244,249,.92);
-  border:1px solid #f0c3d9;
-  font:500 13.5px/1.35 var(--font-ui); letter-spacing:.03em; color:var(--muted);
+.collection-layer .collection-panel :is(.object-rotate,.object-reset) {
+  position:absolute; z-index:1; display:grid; place-items:center; padding:0;
+  border-radius:50%; color:var(--rotation-ink);
 }
-.rot-gem {color:#e4be6c; margin-right:5px}
-.collection-panel .rotation-controls button {
-  min-width:34px; min-height:34px; padding:0; border-radius:50%;
-  font-size:17px; color:#965b82;
+.collection-panel .object-rotate {
+  top:50%; left:clamp(10px,4%,25px); translate:0 -50%;
+  width:clamp(44px,8vw,56px); height:clamp(44px,8vw,56px);
 }
-.collection-panel .rotation-controls button:hover {
-  background:#fce8f2; color:#b84579; transform:rotate(-35deg);
+.collection-panel .object-rotate[data-rotate="1"] {left:auto; right:clamp(10px,4%,25px)}
+.object-rotate svg {
+  width:86%; height:86%; fill:none; stroke:currentColor; stroke-width:3.3;
+  stroke-linecap:round; stroke-linejoin:round;
+  filter:drop-shadow(0 1px 2px #fff9);
 }
+.object-rotate[data-rotate="1"] svg {transform:scaleX(-1)}
+.collection-layer .collection-panel .object-reset {right:13px; bottom:13px; font-size:19px}
+.collection-panel :is(.object-rotate,.object-reset):hover {background:#fff6}
 
 /* Story Note */
 .collection-note {padding:8px 4px 8px}
@@ -432,7 +434,7 @@
   [data-collection=dress] .collection-body {display:flex; flex-direction:column}
   [data-collection=dress] .collection-views {flex:1 1 auto; height:clamp(250px,49svh,420px); min-height:160px}
   [data-collection=dress] .object-turntable {height:100%}
-  [data-collection=dress] .collection-note,[data-collection=dress] .rotation-controls {flex:none}
+  [data-collection=dress] .collection-note {flex:none}
   .collection-outgoing[data-collection=dress] .collection-views {flex:1 1 auto}
   .collection-panel[data-collection=fabric] .collection-head h2 {min-height:1.25em}
   .journal-spread::before {
@@ -443,7 +445,6 @@
 }
 
 /* Touch & Mobile Layout */
-@media (pointer:coarse) {.keyboard-hint {display:none}}
 @media (max-width:620px) {
   .collection-layer {inset:60px 0 60px; padding:4px 10px}
   .collection-layer .collection-panel {border-radius:22px; font-size:14px}
@@ -457,11 +458,10 @@
   .collection-panel[data-collection=dress] .collection-views {border-radius:110px 110px 18px 18px}
   .collection-panel[data-collection=dress] .object-figure::before {border-radius:102px 102px 12px 12px}
   .collection-layer .collection-panel[data-collection=dress] {height:min(640px,100%)}
-  [data-collection=dress] .collection-body {display:grid; flex:1; grid-template-rows:minmax(130px,1fr) auto auto; align-content:stretch}
+  [data-collection=dress] .collection-body {display:grid; flex:1; grid-template-rows:minmax(130px,1fr) auto; align-content:stretch}
   [data-collection=dress] .object-turntable {height:100%}
   [data-collection=dress] .object-figure {min-height:0}
   [data-collection=book] .object-turntable {height:34svh}
-  .rotation-controls {margin:7px auto 4px; font-size:12.5px; padding:2px 6px 2px 12px}
   .collection-note {padding:4px 0 4px}
   .collection-note p {font-size:15px; line-height:1.68; margin-bottom:.5em}
   .cloth-study {--swatch-size:clamp(120px,36svh,280px); padding:18px 14px 16px; margin-bottom:6px}

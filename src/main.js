@@ -26,16 +26,25 @@ let lang=params.get('lang')||stored('peiry-language','zh-TW');if(!copy[lang])lan
 const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=motionQuery.matches;
 let index=-1,targetIndex=-1,playing=false,turning=false,contents=false,run=0,navigation=0,scene,rotationDrag,pageDrag,suppressPointerClick=false;
-let film,filmPromise,rig,rigPromise,adventure,chapter,workshopUI,fallbackWorkshop,fallbackPromise,rigHandoff=false,filmCompletionAnnounced=false,startupReady=false,preloadedVideo=null;
+let film,filmPromise,rig,rigPromise,adventure,chapter,workshopUI,fallbackWorkshop,fallbackPromise,rigHandoff=false,filmCompletionAnnounced=false,startupReady=false;
 let directWorkshop=location.hash==='#workshop',workshopBridge=null,castleWorkshopEntry=false,handoffIntent=0;
 const music=new Music(updateMusic);
-const loader=new AssetLoader(({loaded,total})=>{const progress=document.querySelector('#loading-progress');if(progress){if(total){progress.value=Math.min(90,Math.floor(loaded/total*90));progress.textContent=`${progress.value}%`;}else progress.removeAttribute('value');}});
+const progress=document.querySelector('#loading-progress');
+function setLoadingProgress(value){
+ if(value===undefined)progress.removeAttribute('value');else progress.value=value;
+ progress.parentElement.style.setProperty('--loading-fill',`${value===undefined?100:progress.value}%`);
+}
+const loader=new AssetLoader();
 const rigTest=new URLSearchParams(location.search).has('rig-test');
 const filmTest=rigTest||import.meta.env.DEV&&new URLSearchParams(location.search).has('film-test');
 const e=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 app.innerHTML=`<main class="stage"><canvas id="world" aria-hidden="true"></canvas><div id="book-ui"></div><div class="rotation-arrows" aria-hidden="true"><svg class="rotation-arrow left" viewBox="0 0 64 72"><defs><linearGradient id="arrow-ink" x1="0" y1="0" x2="1" y2="1"><stop class="arrow-stop-a" stop-color="#e593b5"/><stop class="arrow-stop-b" offset=".52" stop-color="#c3a4e8"/><stop class="arrow-stop-c" offset="1" stop-color="#8bb8ee"/></linearGradient></defs><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg><svg class="rotation-arrow right" viewBox="0 0 64 72"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg></div><div id="cover-copy" class="cover-heading"></div><button id="open-prompt" class="open-book" data-action="open"></button><p id="announcement" class="sr-only" aria-live="polite"></p></main>`;
 const canvas=document.querySelector('#world'),ui=document.querySelector('#book-ui'),coverCopy=document.querySelector('#cover-copy'),openPrompt=document.querySelector('#open-prompt'),arrows=document.querySelector('.rotation-arrows');
 const stage=canvas.parentElement,readingToggle=document.createElement('button'),readingHelp=document.createElement('p');
+const castleLoading=document.createElement('div');
+castleLoading.className='castle-film-loading';castleLoading.hidden=true;castleLoading.setAttribute('role','status');
+castleLoading.innerHTML='<span></span><div class="loading-meter" aria-hidden="true"><span class="loading-rainbow"></span></div>';
+stage.append(castleLoading);
 readingToggle.className='reading-toggle';
 readingToggle.dataset.action='reading-view';
 readingToggle.hidden=true;
@@ -227,6 +236,16 @@ async function handoffRig(){
  if(intent!==handoffIntent||rig.disposed||film.disposed)return;scene.attachPageFilm(chapter);rig.resume();chapter.setActive(startupReady&&index===4&&!turning&&!contents&&!playing,quiet);canvas.dataset.rigHandoff='complete';syncAdventureUI();
  }catch(error){rigHandoff=false;console.warn('Local castle animation unavailable; keeping completed artwork.',error.message);}
 }
+function syncCastleLoading(){
+ const visible=Boolean(scene&&startupReady&&index===4&&!turning&&!contents&&!quiet&&!film?.complete&&!film?.frames);
+ castleLoading.hidden=!visible;
+ if(!visible)return;
+ if(castleLoading.lang!==lang){castleLoading.lang=lang;castleLoading.firstElementChild.textContent=pageFilmCopy[lang].preparing;}
+ const point=scene.pageProjection()([480,336]),margin=Math.min(125,stage.clientWidth/2);
+ castleLoading.style.left=`${Math.max(margin,Math.min(stage.clientWidth-margin,point.x))}px`;
+ castleLoading.style.top=`${point.y}px`;
+}
+canvas.addEventListener('bookresize',()=>{if(!castleLoading.hidden)syncCastleLoading();});
 function filmState(state){
  prologue.sync(state,lang,scene&&index===4&&!quiet&&!turning&&!contents&&!playing,scene);
  // Navigation can overtake idle preparation.
@@ -234,27 +253,22 @@ function filmState(state){
   loader.startStage('castlePlaying');
   // Leave the decoder the frame budget. Handoff also starts the rig if needed.
  }
- if(scene&&index===4&&!directWorkshop&&state.state==='finished'&&(film?.finishedNaturally||(quiet&&film?.complete)))handoffRig();
+ if(scene&&index===4&&!directWorkshop&&state.active&&(state.state==='fallback'||state.state==='finished'&&(film?.finishedNaturally||(quiet&&film?.complete))))handoffRig();
  canvas.dataset.filmState=state.state;canvas.dataset.filmTime=state.time.toFixed(4);canvas.dataset.filmActive=String(state.active);canvas.dataset.filmFrames=String(state.frames);canvas.dataset.filmSource=state.source;canvas.dataset.filmGeneration=String(state.generation);canvas.dataset.filmRecoveries=String(state.recoveries);canvas.dataset.filmPresentedTime=state.presentedTime.toFixed(4);
- syncNavigation();
+ syncNavigation();syncCastleLoading();
  if(state.state==='finished'&&state.active&&film?.finishedNaturally&&!filmCompletionAnnounced){filmCompletionAnnounced=true;announce();}
  if(state.state==='finished'&&state.active&&film?.finishedNaturally&&!quiet)scene?.startCompletionSparkle();
 }
-async function syncFilm(warm=false){
+async function syncFilm(){
  const active=()=>startupReady&&[4,5].includes(index)&&!turning&&!contents&&!playing;
  const castleActive=()=>active()&&index===4&&!directWorkshop;
  film?.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});
  if(rigHandoff&&film&&!film.complete&&!workshopBridge&&!directWorkshop){chapter?.cancel();rigHandoff=false;delete canvas.dataset.rigHandoff;scene.attachPageFilm(film);}
  const returning=startupReady&&turning&&index===5&&targetIndex===4&&chapter?.mode==='returning'&&!contents&&!playing;
  chapter?.setActive(Boolean(rigHandoff&&canvas.dataset.rigHandoff==='complete'&&(active()||returning)),quiet);syncAdventureUI();workshopUI?.sync(workshopVisible());
- if(!scene||(!warm&&!directWorkshop&&(!startupReady||index<2))||film)return;
- filmPromise??=import('./page-film/controller.js').then(({PageFilm})=>{film=new PageFilm(scene.renderer,()=>scene.dirty=true,filmState,preloadedVideo);scene.attachPageFilm(film);music.bind(film.video);if(filmTest){window.__peiryPageFilm=film;window.__peiryBook=scene;}film.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});return film;});
+ if(!scene||film)return;
+ filmPromise??=import('./page-film/controller.js').then(({PageFilm})=>{film=new PageFilm(scene.renderer,()=>scene.dirty=true,filmState);scene.attachPageFilm(film);music.bind(film.video);if(filmTest){window.__peiryPageFilm=film;window.__peiryBook=scene;}film.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});return film;});
  await filmPromise;
-}
-let castlePeek;
-function prepareCastlePeek(){
- castlePeek??=syncFilm(true).then(()=>film.openingReady).then(()=>scene.updatePageFilmMaps())
-  .catch(error=>{castlePeek=null;console.warn('Castle page preview unavailable.',error.message);});
 }
 canvas.addEventListener('webglcontextlost',()=>{film?.setActive(false);chapter?.setActive(false,quiet);chapter?.releaseGPU();});
 canvas.addEventListener('webglcontextrestored',()=>{film?.restore();rig?.restore();adventure?.restore();chapter?.restore();scene?.filmCompositor?.invalidate();if(scene){scene.renderer.shadowMap.needsUpdate=true;scene.dirty=true;}syncFilm();});
@@ -266,7 +280,7 @@ function render(){
  document.documentElement.dataset.coverVisible=String(index<0&&!turning);
  openPrompt.innerHTML=`<span class="open-main"><span class="open-spark" aria-hidden="true">✦</span>${t.open}<span class="open-spark" aria-hidden="true">✦</span></span><span class="open-help">${t.openHelp}</span>`;openPrompt.disabled=!startupReady||index>=0||turning||contents;openPrompt.setAttribute('aria-hidden',String(openPrompt.disabled));
  syncFilm();
- if(scene&&startupReady&&!quiet&&targetIndex===3)prepareCastlePeek();
+ if(scene&&startupReady&&[3,4].includes(targetIndex))prepareCastleMedia();
  if(startupReady&&[4,5].includes(index)&&!scene)loader.startStage('castlePlaying');
  if(quiet)scene?.stopCompletionSparkle();
  scene?.setPageHint(startupReady&&!quiet&&!playing&&!turning&&!contents&&(index===2||index===3));
@@ -288,7 +302,7 @@ function render(){
  <div class="page-turn-zones"><button class="page-hit left-hit" data-action="previous" aria-label="${index===0?t.cover:t.previous}" ${turning?'disabled':''}></button><button class="page-hit right-hit" data-action="next" aria-label="${index===5?t.cover:t.next}" ${turning?'disabled':''}></button></div>
  `}
  ${contents?`<div class="contents-backdrop" aria-hidden="true"></div><section class="contents" role="dialog" aria-modal="true" aria-labelledby="contents-title"><div class="contents-ribbon" aria-hidden="true"><span>✦</span> ${t.contentsChapters} <span>✦</span></div><h2 id="contents-title">${t.contents}</h2><div class="contents-chapters"><a href="#cover" ${index<0?'aria-current="page"':''}><span class="chapter-gem" aria-hidden="true">♡</span><span>${t.cover}</span></a>${storyChapters.map((p,i)=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}><span class="chapter-gem" aria-hidden="true">${['I','II','III','IV'][i]||'✦'}</span><span>${p.label}</span></a>`).join('')}</div><div class="contents-endpapers"><span class="endpapers-label">${t.bindingLeaves}</span><div class="endpapers-links">${bindingChapters.map(p=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}>${p.label}</a>`).join('')}</div></div><button class="contents-close" data-action="dismiss">${t.close} ×</button></section>`:''}`;
- syncNavigation();updateMusic(music.state);
+ syncNavigation();syncCastleLoading();updateMusic(music.state);
  if(contents){const modal=ui.querySelector('.contents');for(const child of ui.children)if(child!==modal&&!child.classList.contains('contents-backdrop'))child.inert=true;}
  if(scene)getReadingView(isPortraitBook(stage.clientWidth,stage.clientHeight));
  else{
@@ -340,11 +354,6 @@ async function go(next,{immediate=false,duration=sequence.leafTurn,fromDoor=fals
  await stop();if(ticket!==navigation)return null;
  if(next===4&&scene&&rigHandoff&&chapter&&!rig.nativeSource){
   await prepareReturn();
-  if(ticket!==navigation)return null;
- }
- if(next===4&&scene&&!rigHandoff){
-  await Promise.all([syncFilm(true),quiet||film?.complete?null:prepareDrawing().catch(()=>{})]);
-  await film.ready;
   if(ticket!==navigation)return null;
  }
  if(index===5&&next===4)chapter?.beginReturn();
@@ -492,16 +501,21 @@ window.addEventListener('hashchange',()=>{if(startupReady)goToHash(location.hash
 motionQuery.addEventListener('change',async ev=>{quiet=ev.matches;if(quiet&&playing)await go(2,{immediate:true});else render();});
 const loading=document.querySelector('#loading-screen'),retry=document.querySelector('#loading-retry'),loadingText=loadingCopy[lang];
 document.querySelector('#loading-title').textContent=loadingText.title;document.querySelector('#loading-detail').textContent=loadingText.detail;retry.textContent=loadingText.retry;ui.inert=true;coverCopy.inert=true;render();
-let drawing;
-function prepareDrawing(){
- drawing??=Promise.all([loader.prepareVideo(!startupReady).then(video=>{
-  preloadedVideo=video;
-  if(film&&!film.sourceAssigned){
-   film.preloaded=video;
-   film.sourceIndex=film.sources.indexOf(video.name.replace('castle-page-',''));
+let drawing,castleArtwork;
+function prepareCastleMedia(){
+ syncFilm().then(()=>{
+  if(!castleArtwork){
+   film.initialReady.then(()=>scene.updatePageFilmMaps()).catch(()=>{});
+   castleArtwork=film.ready.catch(error=>{
+    console.warn('Castle artwork unavailable.',error.message);
+    if(!film.blank)film.showFinal('fallback');
+   });
   }
- }),music.prepareContext()&&music.loadPencil()]).catch(error=>{drawing=null;throw error;});
- return drawing;
+  if(quiet||film.complete||drawing)return;
+  if(music.prepareContext())music.loadPencil().catch(()=>{});
+  drawing=film.prime(loader.prepareVideo(film.sources.map(source=>`castle-page-${source}`)))
+   .catch(()=>{if(!film.disposed)film.showFinal('fallback');});
+ }).catch(error=>console.warn('Castle media unavailable.',error.message));
 }
 setAnimationProbe(()=>turning||playing||film?.nativePlaying||scene?.completion||scene?.framing||
  ['waiting','curling','pulse'].includes(canvas.dataset.pageHint)||chapter?.actor.motion||chapter?.actor.change||
@@ -513,6 +527,7 @@ async function warmStory(){
  // Let the requested spread paint before any speculative request starts.
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  if(signal.aborted)return;
+ if(scene)prepareCastleMedia();
  const warmFarAssets=async()=>{
   const warmCollections=()=>import('./workshop/collection-viewer.js').then(m=>m.warmCollections(signal)).catch(console.warn);
   const workshopEntry=index===5||!scene;
@@ -525,7 +540,6 @@ async function warmStory(){
   if(signal.aborted)return;
   if(!workshopEntry)warmCollections();
   if(scene){
-   if(!quiet&&!film?.complete)prepareDrawing().then(()=>loader.warmAlternate()).catch(console.warn);
    loader.startStage('castlePlaying');
    if(index===5)prepareReturn().catch(console.warn);
    prepareRig(true).then(async()=>{
@@ -548,7 +562,6 @@ async function warmStory(){
   scene.renderer.initTexture(scene.texture(page.left));
   scene.renderer.initTexture(scene.texture(page.right,page,lang));
   if(i===2&&index<2&&!quiet)scene.preparePageCurl();
-  if(i===4)syncFilm(true).then(()=>film.ready).catch(console.warn);
  }
  await idle();
  if(signal.aborted)return;
@@ -557,13 +570,10 @@ async function warmStory(){
  if(!signal.aborted)await chapter.warmTransitions();
 }
 async function prepareStory(){
- retry.hidden=true;document.querySelector('#loading-detail').textContent=loadingText.detail;document.querySelector('#loading-progress').removeAttribute('value');
- const castle=chapterIndex(lang,location.hash)===4;
+ retry.hidden=true;document.querySelector('#loading-detail').textContent=loadingText.detail;setLoadingProgress();
  const workshop=location.hash==='#workshop';
  const results=await Promise.allSettled([
   music.prepare(),
-  castle&&scene&&syncFilm(true).then(()=>film.ready),
-  castle&&scene&&!quiet&&prepareDrawing(),
   workshop&&scene&&prepareRig().then(()=>chapter.prepare())
  ]);
  if(results.some(result=>result.status==='rejected')){document.querySelector('#loading-detail').textContent=loadingText.error;retry.hidden=false;return;}
@@ -575,7 +585,7 @@ async function prepareStory(){
  if(directWorkshop&&scene&&!chapter?.workshop.loaded){document.querySelector('#loading-detail').textContent=loadingText.error;retry.hidden=false;return;}
  if(!quiet&&(index===2||index===3))scene?.preparePageCurl();
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
- document.querySelector('#loading-progress').value=100;music.setEnabled(true);
+ setLoadingProgress(100);music.setEnabled(true);
  loading.classList.add('leaving');
  if(!quiet)await new Promise(resolve=>{const done=()=>{loading.removeEventListener('transitionend',ended);clearTimeout(timer);resolve();};const ended=event=>{if(event.target===loading&&event.propertyName==='opacity')done();};const timer=setTimeout(done,1100);loading.addEventListener('transitionend',ended);});
  loading.hidden=true;startupReady=true;ui.inert=false;render();coverCopy.inert=false;warmStory().catch(console.warn);
