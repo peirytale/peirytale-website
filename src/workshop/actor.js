@@ -66,11 +66,9 @@ export class WorkshopActor{
    this.wearDress=change.wear;
    this.updateFrame();
   }
-  if(progress===1){
-   this.change=null;
-   this.onState();
-  }
+  if(progress===1)this.change=null;
   this.updateOutfitLight(progress);
+  if(progress===1)this.onState();
   return true;
  }
  getPosition(){return [...this.position];}

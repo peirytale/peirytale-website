@@ -63,8 +63,11 @@ export class WorkshopUI{
    },doorwayWaitDelay);
   }
   const show=visible&&(c.directRequested||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
-  this.objectHints.setVisible(show&&c.mode==='workshop');
-  if(!show||c.mode!=='workshop'){
+  // Once the entry change finishes, keep the cues active for this visit.
+  this.objectHints.setVisible(c.mode==='workshop'&&(
+   this.objectHints.entered!==null||(c.actor.wearDress&&!c.actor.change)
+  ));
+  if(c.mode!=='workshop'){
    clearTimeout(this.promptTimer);
    this.promptTimer=null;
    this.promptEntry=null;
@@ -75,7 +78,7 @@ export class WorkshopUI{
   if(show)this.render();
  }
  triggerGlowPrompt(){
-  if(!this.glowPrompt||this.promptEntry===this.objectHints.entered)return;
+  if(!this.glowPrompt||this.objectHints.entered===null||this.promptEntry===this.objectHints.entered)return;
   this.promptEntry=this.objectHints.entered;
   this.promptStartedAt=performance.now();
   const el=this.glowPrompt;
@@ -96,14 +99,20 @@ export class WorkshopUI{
   const outfit=teacupCopy[lang],locked=entering||Boolean(actor.change);
   // Walking changes selection and guide state. Preserve the existing hit
   // regions, keyboard focus and the running light animation between steps.
-  if(this.hitPlane&&this.renderedLang===lang&&this.hintEntry===this.objectHints.entered){
+  if(this.hitPlane&&this.renderedLang===lang&&(this.hintEntry===null||this.hintEntry===this.objectHints.entered)){
+   if(this.hintEntry!==this.objectHints.entered){
+    this.hintEntry=this.objectHints.entered;
+    this.hitPlane.querySelector('.workshop-objects').insertAdjacentHTML('beforebegin',this.objectHints.markup(true));
+    this.guideCutout=this.hitPlane.querySelector('[data-guide-cutout]');
+    delete this.guideHit.dataset.bounds;
+   }
    for(const {button} of this.hits){
     if(button.dataset.object)button.setAttribute('aria-pressed',String(w.selected===button.dataset.object));
    }
    this.guideHit.hidden=entering;
    this.guideHit.setAttribute('aria-label',actor.wearDress?outfit.actorRestore:outfit.actorWear);
    this.guideHit.setAttribute('aria-disabled',String(locked));
-   if(!entering)this.triggerGlowPrompt();
+   this.triggerGlowPrompt();
    this.positionGuide(true);
    return;
   }
@@ -123,14 +132,15 @@ export class WorkshopUI{
   this.guideCutout=this.hitPlane.querySelector('[data-guide-cutout]');
   this.guideHit=this.hitPlane.querySelector('[data-guide-outfit]');
   this.glowPrompt=this.root.querySelector('[data-glow-prompt]');
-  if(previousPromptState==='showing'&&this.promptEntry===this.objectHints.entered){
+  const samePromptEntry=this.objectHints.entered!==null&&this.promptEntry===this.objectHints.entered;
+  if(previousPromptState==='showing'&&samePromptEntry){
    const elapsed=Math.max(0,performance.now()-(this.promptStartedAt||performance.now()));
    this.glowPrompt.style.setProperty('--prompt-delay',`-${elapsed}ms`);
    this.glowPrompt.hidden=false;
    this.glowPrompt.dataset.state='showing';
-  }else if(previousPromptState==='done'&&this.promptEntry===this.objectHints.entered){
+  }else if(previousPromptState==='done'&&samePromptEntry){
    this.glowPrompt.dataset.state='done';
-  }else if(!entering){
+  }else{
    this.triggerGlowPrompt();
   }
   Object.assign(this.hitPlane.style,rect(0,0,...room.size));
