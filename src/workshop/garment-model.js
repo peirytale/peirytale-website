@@ -21,6 +21,12 @@ export function smooth(t){
   return f*f*(3-2*f);
 }
 
+export function garmentTone(id){
+  if(id==='dress-teacups')return {ambient:.83,wrap:.30,gamma:.90,lift:[1.02,1.045,1.065]};
+  if(id==='dress-patchwork')return {ambient:.78,wrap:.34,gamma:.94,lift:[1.02,1.02,1.02]};
+  return {ambient:.67,wrap:.35,gamma:1,lift:[1,1,1]};
+}
+
 export function garment(id) {
   const vertices=[],triangles=[];
   const straps=id==='dress-patchwork',future=id==='dress-future';
@@ -171,5 +177,5 @@ export function garment(id) {
     position.set(v.p,i*3);normal.set(v.normal,i*3);
     uv.set([v.u,v.v],i*2);cloth.set([v.tint,Number(v.lining)],i*2);
   });
-  return {position,normal,uv,cloth,triangles:new Uint32Array(triangles)};
+  return {position,normal,uv,cloth,triangles:new Uint32Array(triangles),tone:garmentTone(id)};
 }

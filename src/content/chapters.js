@@ -7,7 +7,7 @@ export const chapterIntroTiming={
  castleHold:2700,
  workshopHold:2400,
  fadeOut:550,
- // Castle verse ("將心中的喜愛化為現實") fades in after 1 / prologue lingers,
+ // Castle verse ("拿起畫筆和針線 / 將心中的喜愛化為現實") fades in after 1 / prologue lingers,
  // still completing before 1 / prologue begins fading out.
  castleVerseLeadStart:2450,
  castleVerseLeadDuration:600,

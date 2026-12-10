@@ -8,6 +8,6 @@ export const completionEffect={duration:1150,intensity:.88,size:.035,color:[.90,
 // Adapted from Pei's account of rethinking her working life and learning to sew.
 export const castlePrologue={
  source:'https://www.instagram.com/peirytale2026/p/DU_OxSqgW38/',
- 'zh-TW':{lines:['將心中的喜愛化為現實\n用自己的步伐前進','拿起畫筆和針線\n讓日常翩翩起舞']},
- en:{lines:['I bring what I love to life\nand walk at my own pace','I pick up brush, needle and thread\nand let my days dance']}
+ 'zh-TW':{lines:['拿起畫筆和針線\n將心中的喜愛化為現實','用自己的步伐前進\n讓日常翩翩起舞']},
+ en:{lines:['I pick up brush, needle and thread\nand bring what I love to life','I walk at my own pace\nand let my days dance']}
 };

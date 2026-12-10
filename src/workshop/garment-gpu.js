@@ -22,17 +22,20 @@ const vertexShader=`
 const fragmentShader=`
  uniform sampler2D ink;
  uniform bool future;
+ uniform vec3 toneLight;
+ uniform vec3 toneLift;
  varying vec3 point;
  varying vec2 printUV;
  varying vec3 shade;
  void main(){
   float diffuse=gl_FrontFacing?shade.x:-shade.x;
-  float light=(.67+.35*smoothstep(-.48,1.,diffuse))*shade.y;
+  float light=(toneLight.x+toneLight.y*smoothstep(-.48,1.,diffuse))*shade.y;
   if(!gl_FrontFacing&&shade.z>.5)light*=.72;
   vec2 st=future?vec2(point.x/.31+.5,(.77-point.y)/.34):printUV;
   vec3 color=texture2D(ink,st+.5/vec2(textureSize(ink,0))).rgb;
   if(future&&(point.z<=0.||any(lessThan(st,vec2(0.)))||any(greaterThanEqual(st,vec2(1.)))))color=vec3(1.);
-  gl_FragColor=vec4(color*light,1.);
+  else color=pow(max(color,vec3(0.)),vec3(toneLight.z))*toneLift;
+  gl_FragColor=vec4(min(color*light,vec3(1.)),1.);
  }`;
 
 function upload(model,ink,future){
@@ -45,7 +48,8 @@ function upload(model,ink,future){
  map.wrapS=map.wrapT=THREE.RepeatWrapping;
  map.magFilter=map.minFilter=THREE.LinearFilter;
  map.needsUpdate=true;
- const uniforms={ink:{value:map},future:{value:future},rotation:{value:new THREE.Matrix3()},frame:{value:new THREE.Vector3()}};
+ const tone=model.tone||{ambient:.67,wrap:.35,gamma:1,lift:[1,1,1]};
+ const uniforms={ink:{value:map},future:{value:future},toneLight:{value:new THREE.Vector3(tone.ambient,tone.wrap,tone.gamma)},toneLift:{value:new THREE.Vector3(...tone.lift)},rotation:{value:new THREE.Matrix3()},frame:{value:new THREE.Vector3()}};
  const material=new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms,side:THREE.DoubleSide});
  const mesh=new THREE.Mesh(geometry,material);
  mesh.frustumCulled=false;

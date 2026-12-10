@@ -153,16 +153,9 @@
   isolation:isolate; overflow:hidden;
   background:
     radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(136,70,108,.26),transparent),
-    repeating-linear-gradient(90deg,rgba(246,168,210,.26) 0 14px,transparent 14px 28px),
-    repeating-linear-gradient(0deg,rgba(246,168,210,.26) 0 14px,transparent 14px 28px),
-    #fff9fc;
-}
-.collection-panel[data-item=dress-teacups] .object-figure {
-  background:
-    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(126,64,102,.28),transparent),
-    repeating-linear-gradient(90deg,rgba(242,154,200,.30) 0 14px,transparent 14px 28px),
-    repeating-linear-gradient(0deg,rgba(242,154,200,.30) 0 14px,transparent 14px 28px),
-    #fdf2f8;
+    repeating-linear-gradient(90deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
+    repeating-linear-gradient(0deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
+    #fffefe;
 }
 .collection-panel[data-collection=dress] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;

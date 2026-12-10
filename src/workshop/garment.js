@@ -179,7 +179,8 @@ async function paintPose(canvas,{id,texture,yaw,pitch}){
       const facing=area<0?1:-1;
       const diffuse=facing*(r*projected[pa+3]+s*projected[pb+3]+t*projected[pc+3]);
       const reverse=a.lining&&area>0 ? .72:1;
-      const light=reverse*(.67+.35*smooth((diffuse+.48)/1.48))*(r*a.tint+s*b.tint+t*c.tint);
+      const tone=mesh.tone||{ambient:.67,wrap:.35,gamma:1,lift:[1,1,1]};
+      const light=reverse*(tone.ambient+tone.wrap*smooth((diffuse+.48)/1.48))*(r*a.tint+s*b.tint+t*c.tint);
       let u,v,printed=true;
       if(texture){
         u=r*a.u+s*b.u+t*c.u;v=r*a.v+s*b.v+t*c.v;
@@ -199,10 +200,11 @@ async function paintPose(canvas,{id,texture,yaw,pitch}){
         for(let k=0;k<3;k++){
           const top=lerp(ink.data[tl+k],ink.data[tr+k],fx);
           const bottom=lerp(ink.data[bl+k],ink.data[br+k],fx);
-          pixels[out+k]=lerp(top,bottom,fy)*light;
+          const base=Math.pow(Math.max(0,lerp(top,bottom,fy)/255),tone.gamma)*tone.lift[k];
+          pixels[out+k]=Math.min(255,base*light*255);
         }
       }else{
-        pixels[out]=pixels[out+1]=pixels[out+2]=255*light;
+        pixels[out]=pixels[out+1]=pixels[out+2]=Math.min(255,255*light);
       }
       pixels[out+3]=255;
     }
