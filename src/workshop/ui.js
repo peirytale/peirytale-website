@@ -1,3 +1,4 @@
+import '../journey/journey.css';
 import {CollectionViewer,preloadCollectionEntry} from './collection-viewer.js';
 import {teacupCopy} from '../content/teacup-dress.js';
 import {objects,workshopCopy,toPage,room} from './layout.js';
@@ -16,10 +17,19 @@ export class WorkshopUI{
  constructor(stage,book,chapter,getLanguage,announce){this.book=book;this.chapter=chapter;this.lang=getLanguage;this.announce=announce;this.root=document.createElement('section');this.root.id='workshop-ui';this.root.hidden=true;stage.append(this.root);this.viewer=new CollectionViewer(stage,{onClose:()=>this.closeDescription(),onOutfit:()=>chapter.actor.changeOutfit()});this.abort=new AbortController();this.root.addEventListener('click',event=>{const b=event.target.closest('button');if(!b)return;if(b.hasAttribute('data-floor')){const q=event.detail?this.book.unprojectPagePoint(event.clientX,event.clientY):toPage(room.entry);if(q)this.walk([room.crop[0]+q[0]/960*room.crop[2],room.crop[1]+q[1]/672*room.crop[3]]);return;}if(b.matches('[data-teacup-outfit],[data-guide-outfit]')){
  this.chapter.actor.changeOutfit();
  return;
-}if(b.dataset.object)this.select(b.dataset.object,event.detail?{x:event.clientX,y:event.clientY}:null);if(b.dataset.workshop==='return'){chapter.onReturn?.();}if(b.dataset.workshop==='retry'){if(chapter.directRequested)chapter.onRetryDirect?.();else chapter.prepare();}if(b.dataset.workshop==='close')this.viewer.dismiss();},{signal:this.abort.signal});this.root.addEventListener('keydown',e=>{if(e.target.hasAttribute?.('data-floor')){const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],Home:[-1,-1],PageUp:[1,-1],End:[-1,1],PageDown:[1,1]}[e.key];if(d){e.preventDefault();e.stopPropagation();const p=this.chapter.actor.getPosition();this.walk([p[0]+d[0]*48,p[1]+d[1]*48],true);return;}}if(e.key==='Escape'&&this.description){e.stopPropagation();this.viewer.dismiss();}},{signal:this.abort.signal});}
+}if(b.dataset.object)this.select(b.dataset.object,event.detail?{x:event.clientX,y:event.clientY}:null);if(b.dataset.workshop==='next-journey'){chapter.onNextJourney?.();}if(b.dataset.workshop==='return'){chapter.onReturn?.();}if(b.dataset.workshop==='retry'){if(chapter.directRequested)chapter.onRetryDirect?.();else chapter.prepare();}if(b.dataset.workshop==='close')this.viewer.dismiss();},{signal:this.abort.signal});this.root.addEventListener('keydown',e=>{if(e.target.hasAttribute?.('data-floor')){const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],Home:[-1,-1],PageUp:[1,-1],End:[-1,1],PageDown:[1,1]}[e.key];if(d){e.preventDefault();e.stopPropagation();const p=this.chapter.actor.getPosition();this.walk([p[0]+d[0]*48,p[1]+d[1]*48],true);return;}}if(e.key==='Escape'&&this.description){e.stopPropagation();this.viewer.dismiss();}},{signal:this.abort.signal});}
  closeDescription(){
+  const keyboardFocus=Boolean(document.activeElement?.matches?.(':focus-visible'));
   this.description=false;this.viewer.clear();
+  if(!this.chapter.hasRemainingHints()){
+   const pos=this.chapter.actor?.getPosition?.();
+   if(pos&&pos[0]>1060&&pos[1]>815)this.walk([995,860]);
+  }
   this.render();
+  if(!this.chapter.hasRemainingHints()){
+   if(keyboardFocus)this.root.querySelector('[data-floor]')?.focus({preventScroll:true});
+   return;
+  }
   const selected=this.hits.find(({button})=>button.dataset.object===this.chapter.workshop.selected)?.button;
   (selected?.tabIndex===0?selected:this.root.querySelector('[data-floor]'))?.focus({preventScroll:true});
  }
@@ -62,48 +72,25 @@ export class WorkshopUI{
     this.sync(this.visible);
    },doorwayWaitDelay);
   }
-  const show=visible&&(c.directRequested||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
-  if(c.mode!=='workshop'){
-   clearTimeout(this.promptTimer);
-   this.promptTimer=null;
-   this.promptEntry=null;
-   if(this.glowPrompt)this.glowPrompt.hidden=true;
-  }
+  const directLoading=c.directRequested&&!c.workshop.loaded;
+  const show=visible&&(directLoading||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
   this.root.hidden=!show;
   if(c.mode!=='workshop')this.viewer.clear();
   this.viewer.sync(show,this.lang(),c.actor.wearDress,Boolean(c.actor.change));
   if(show)this.render();
   else c.setHintsSuppressed(true);
  }
- triggerGlowPrompt(){
-  if(!this.glowPrompt)return;
-  if(!this.chapter.hasRemainingHints()){
-   clearTimeout(this.promptTimer);
-   this.promptTimer=null;
-   this.glowPrompt.hidden=true;
-   this.glowPrompt.dataset.state='done';
-   return;
-  }
-  if(this.chapter.hintStartedAt===null||this.promptEntry===this.chapter.hintStartedAt)return;
-  this.promptEntry=this.chapter.hintStartedAt;
-  this.promptStartedAt=performance.now();
-  const el=this.glowPrompt;
-  el.textContent=workshopCopy[this.lang()].glowPrompt;
-  el.style.setProperty('--prompt-delay','0ms');
-  el.hidden=false;
-  el.dataset.state='showing';
-  clearTimeout(this.promptTimer);
-  this.promptTimer=setTimeout(()=>{
-   if(!this.glowPrompt)return;
-   this.glowPrompt.hidden=true;
-   this.glowPrompt.dataset.state='done';
-  },this.chapter.quiet?4200:6000);
- }
  render(){const lang=this.lang(),t=workshopCopy[lang],c=this.chapter,w=c.workshop,selected=objects.find(o=>o.id===w.selected);this.root.setAttribute('aria-label',t.title);this.root.dataset.mode=c.mode;
-  if(c.mode!=='workshop'){const error=c.error;this.hitPlane=null;this.guideHit=null;this.glowPrompt=null;this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
+  if(c.mode!=='workshop'){const error=c.error;this.hitPlane=null;this.guideHit=null;this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
   const actor=c.actor,entering=actor.state==='entering'||actor.state==='hidden';
   const outfit=teacupCopy[lang],locked=entering||Boolean(actor.change);
-  c.setHintsSuppressed(!this.viewer.layer.hidden);
+  const viewerHidden=this.viewer.layer.hidden;
+  const cornerReady=!c.hasRemainingHints()&&viewerHidden&&!entering;
+  c.setHintsSuppressed(!viewerHidden);
+  if(cornerReady&&!this.announcedCorner){
+   this.announcedCorner=true;
+   this.announce(t.nextCornerAnnounce);
+  }
   // Walking changes selection and guide state without replacing hit regions.
   if(this.hitPlane&&this.renderedLang===lang){
    for(const {button} of this.hits){
@@ -112,11 +99,10 @@ export class WorkshopUI{
    this.guideHit.hidden=entering;
    this.guideHit.setAttribute('aria-label',actor.wearDress?outfit.actorRestore:outfit.actorWear);
    this.guideHit.setAttribute('aria-disabled',String(locked));
-   this.triggerGlowPrompt();
+   this.syncCornerNext(cornerReady,c.quiet);
    this.positionGuide(true);
    return;
   }
-  const previousPromptState=this.glowPrompt?.dataset.state||null;
   this.renderedLang=lang;
   const active=document.activeElement;
   let focus=null;
@@ -126,21 +112,10 @@ export class WorkshopUI{
    if(active.hasAttribute('data-teacup-outfit'))focus='[data-teacup-outfit]';
    if(active.dataset.object)focus=`.workshop-hit[data-object="${active.dataset.object}"]`;
   }
-  this.root.innerHTML=`<p class="sr-only" id="workshop-floor-help">${t.floorHelp}</p><h2 class="sr-only">${t.title}</h2><p class="sr-only">${t.description}</p><div class="workshop-hit-plane"><div class="workshop-shield" aria-hidden="true"></div><button class="workshop-floor" data-floor aria-label="${t.floor}" aria-describedby="workshop-floor-help"></button><div class="workshop-objects" role="group" aria-label="${t.choose}">${[...objects].sort((a,b)=>a.depth-b.depth).map(o=>`<button class="workshop-hit" data-object="${o.id}" aria-label="${o.label[lang]}" aria-pressed="${w.selected===o.id}"></button>`).join('')}</div><button type="button" class="workshop-hit workshop-guide-hit" data-guide-outfit aria-label="${actor.wearDress?outfit.actorRestore:outfit.actorWear}" aria-disabled="${locked}" ${entering?'hidden':''}></button></div><p class="workshop-glow-prompt" data-glow-prompt hidden>${t.glowPrompt}</p>`;
+  this.root.innerHTML=`<p class="sr-only" id="workshop-floor-help">${t.floorHelp}</p><h2 class="sr-only">${t.title}</h2><p class="sr-only">${t.description}</p><div class="workshop-hit-plane"><div class="workshop-shield" aria-hidden="true"></div><button class="workshop-floor" data-floor aria-label="${t.floor}" aria-describedby="workshop-floor-help"></button><div class="workshop-objects" role="group" aria-label="${t.choose}">${[...objects].sort((a,b)=>a.depth-b.depth).map(o=>`<button class="workshop-hit" data-object="${o.id}" aria-label="${o.label[lang]}" aria-pressed="${w.selected===o.id}"></button>`).join('')}</div><button type="button" class="workshop-hit workshop-guide-hit" data-guide-outfit aria-label="${actor.wearDress?outfit.actorRestore:outfit.actorWear}" aria-disabled="${locked}" ${entering?'hidden':''}></button><button type="button" class="workshop-corner-next" data-workshop="next-journey" aria-label="${t.nextCornerLabel}" ${cornerReady?'':'hidden'}><span class="workshop-corner-ear" aria-hidden="true" ${c.quiet?'':'hidden'}></span></button></div>`;
   this.hitPlane=this.root.querySelector('.workshop-hit-plane');
   this.guideHit=this.hitPlane.querySelector('[data-guide-outfit]');
-  this.glowPrompt=this.root.querySelector('[data-glow-prompt]');
-  const samePromptEntry=this.chapter.hintStartedAt!==null&&this.chapter.hasRemainingHints()&&this.promptEntry===this.chapter.hintStartedAt;
-  if(previousPromptState==='showing'&&samePromptEntry){
-   const elapsed=Math.max(0,performance.now()-(this.promptStartedAt||performance.now()));
-   this.glowPrompt.style.setProperty('--prompt-delay',`-${elapsed}ms`);
-   this.glowPrompt.hidden=false;
-   this.glowPrompt.dataset.state='showing';
-  }else if(previousPromptState==='done'&&samePromptEntry){
-   this.glowPrompt.dataset.state='done';
-  }else{
-   this.triggerGlowPrompt();
-  }
+  this.cornerHit=this.hitPlane.querySelector('.workshop-corner-next');
   Object.assign(this.hitPlane.style,rect(0,0,...room.size));
   this.hits=hotspots.map(({id,x,y,width,height,clipPath})=>{
    const button=this.hitPlane.querySelector(id==='__floor__'?'[data-floor]':`.workshop-hit[data-object="${id}"]`);
@@ -200,5 +175,12 @@ export class WorkshopUI{
    minY+Math.abs(b*w)+Math.abs(d*h)>0&&minY<this.book.height;
   if(button.tabIndex!==Number(visible)-1)button.tabIndex=visible?0:-1;
  }
- dispose(){clearTimeout(this.doorwayWaitTimer);clearTimeout(this.promptTimer);this.viewer.dispose();this.abort.abort();this.root.remove();}
+ syncCornerNext(ready,quiet){
+  if(this.cornerHit){
+   this.cornerHit.hidden=!ready;
+   const ear=this.cornerHit.querySelector('.workshop-corner-ear');
+   if(ear)ear.hidden=!quiet;
+  }
+ }
+ dispose(){clearTimeout(this.doorwayWaitTimer);this.viewer.dispose();this.abort.abort();this.root.remove();}
 }

@@ -10,9 +10,9 @@ export class WorkshopChapter{
  constructor(adventure,loader,onState=()=>{},onFrame=()=>{}){
   this.adventure=adventure;this.onState=onState;this.onFrame=onFrame;this.complete=true;this.mode='castle';this.time=0;this.active=false;this.last=null;
   this.workshop=new WorkshopScene(adventure.renderer,loader,onFrame);this.target=adventure.target.clone();this.target.depthBuffer=false;
-  this.hintStartedAt=null;this.hintsSuppressed=true;this.visitedHints=new Set();
+  this.hintStartedAt=null;this.hintsSuppressed=true;this.visitedHints=new Set();this.visitedOnce=false;
   this.actor=new WorkshopActor(this.workshop,adventure.atlas,adventure.flow,()=>this.emit(),adventure.guide);
-  this.geometry=new THREE.PlaneGeometry(2,2);this.scene=new THREE.Scene();this.camera=new THREE.Camera();this.material=new THREE.ShaderMaterial({uniforms:{gold:{value:adventure.texture},room:{value:this.workshop.texture},reveal:{value:0}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D gold,room;uniform float reveal;varying vec2 p;void main(){float t=reveal*reveal*(3.-2.*reveal);gl_FragColor=vec4(mix(texture2D(gold,p).rgb,texture2D(room,p).rgb,t),1.);}',depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.geometry,this.material));
+  this.geometry=new THREE.PlaneGeometry(2,2);this.scene=new THREE.Scene();this.camera=new THREE.Camera();this.material=new THREE.ShaderMaterial({uniforms:{gold:{value:adventure.texture},room:{value:this.workshop.texture},goldWeight:{value:0},roomWeight:{value:0}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D gold,room;uniform float goldWeight,roomWeight;varying vec2 p;void main(){vec3 paper=vec3(128./255.);vec3 c=mix(paper,texture2D(gold,p).rgb,goldWeight);c=mix(c,texture2D(room,p).rgb,roomWeight);gl_FragColor=vec4(c,1.);}',depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.geometry,this.material));
  }
  async warmTransitions(){
   const a=this.adventure,r=a.renderer;
@@ -29,7 +29,7 @@ export class WorkshopChapter{
   if(this.disposed)return;
   if(this.mode==='castle'&&a.state==='idle'&&this.actor.state==='hidden')a.guide.drawArticulated(6,0,1);
  }
- get texture(){return ['workshop','prepared','returning'].includes(this.mode)?this.workshop.texture:this.mode==='revealing'?this.target.texture:this.adventure.texture;}
+ get texture(){return ['workshop','returning','prepared','intro'].includes(this.mode)?this.workshop.texture:this.mode==='clearing'||this.mode==='revealing'?this.target.texture:this.adventure.texture;}
  prepare(background=false){
   if(this.workshop.loaded)return Promise.resolve();
   if(this.preparation){if(!background)this.workshop.prioritizePreparation?.();return this.preparation;}
@@ -57,7 +57,7 @@ export class WorkshopChapter{
    this.emit();
   }
  }
- setActive(active,quiet=false){this.active=active;this.quiet=quiet;this.last=null;this.actor.setQuiet(quiet);this.adventure.setActive(active&&(this.mode==='castle'||this.mode==='returning'),quiet);if(quiet&&this.mode==='revealing')this.enter();this.emit();}
+ setActive(active,quiet=false){this.active=active;this.quiet=quiet;this.last=null;this.actor.setQuiet(quiet);this.adventure.setActive(active&&(this.mode==='castle'||this.mode==='returning'),quiet);if(quiet&&['clearing','intro','revealing'].includes(this.mode)){if(this.visitedOnce)this.resumeVisited();else this.enter();}this.emit();}
  get activeHintGroups(){
   return glowGroups.filter(group=>!this.visitedHints.has(group));
  }
@@ -70,31 +70,79 @@ export class WorkshopChapter{
   this.visitedHints.add(group);
   this.workshop.setActiveHintGroups(this.activeHintGroups);
   this.syncHints();
+  this.emit();
   return true;
  }
  syncHints(now=performance.now()){
   const remaining=this.hasRemainingHints();
-  if(this.mode!=='workshop'||!remaining)this.hintStartedAt=null;
+  if(this.mode!=='workshop'||!remaining||this.hintsSuppressed)this.hintStartedAt=null;
   else if(this.actor.wearDress&&!this.actor.change)this.hintStartedAt??=now;
-  const opacity=this.hintStartedAt===null||this.hintsSuppressed||!remaining?0:
-   this.quiet ? .78 : .16+.84*Math.sin(Math.PI*(now-this.hintStartedAt)/glowCycle)**2;
+  let opacity=0;
+  if(this.hintStartedAt!==null&&!this.hintsSuppressed&&remaining){
+   if(this.quiet){
+    opacity=.78;
+   }else{
+    const elapsed=Math.max(0,now-this.hintStartedAt);
+    const fade=Math.min(1,elapsed/1200);
+    const reveal=fade*fade*(3-2*fade);
+    const pulse=.16+.84*Math.sin(Math.PI*elapsed/glowCycle)**2;
+    opacity=reveal*pulse;
+   }
+  }
   this.workshop.setHintOpacity(opacity);
  }
  setHintsSuppressed(suppressed){
   if(this.hintsSuppressed===suppressed)return;
   this.hintsSuppressed=suppressed;
+  if(suppressed)this.hintStartedAt=null;
   this.syncHints();
   this.workshop.draw();
+  this.onHintsChange?.();
  }
- cancel(){this.directRequested=false;this.mode='castle';this.time=0;this.last=null;this.workshop.cancelInteraction();this.actor.stop();this.workshop.selected=null;this.workshop.draw();this.adventure.cancel();this.emit();}
+ cancel(){
+  this.directRequested=false;this.time=0;this.last=null;this.workshop.cancelInteraction();
+  if(this.visitedOnce){
+   this.actor.settleInPlace();this.workshop.selected=null;this.workshop.draw();
+   this.adventure.cancel();this.mode='castle';this.emit();return;
+  }
+  this.mode='castle';this.actor.stop();this.workshop.selected=null;this.workshop.draw();this.adventure.cancel();this.emit();
+ }
+ pauseVisited(){
+  this.directRequested=false;this.time=0;this.last=null;this.workshop.cancelInteraction();
+  this.actor.settleInPlace();this.workshop.selected=null;this.workshop.draw();
+  this.adventure.cancel();this.mode='workshop';this.emit();this.onFrame();
+ }
  beginReturn(){
   this.workshop.cancelInteraction();this.adventure.cancel();
+  if(this.visitedOnce)this.actor.settleInPlace();
   this.mode='returning';this.adventure.rig.resume();this.emit();this.workshop.draw();this.onFrame();
  }
  back(){this.cancel();this.adventure.setActive(this.active,this.quiet);this.onFrame();}
- prepareDirectView(){this.mode='prepared';this.workshop.cancelInteraction();this.actor.stop();this.workshop.selected=null;this.syncHints();this.workshop.draw();this.time=0;this.adventure.setActive(false,this.quiet);this.emit();this.onFrame();}
- reveal(){this.mode='revealing';this.time=0;this.last=null;this.adventure.setActive(false,this.quiet);this.blend(0);this.emit();if(this.quiet)this.enter();}
- enter(){this.directRequested=false;this.mode='workshop';this.time=0;this.hintStartedAt=null;this.adventure.setActive(false,this.quiet);this.actor.enter(this.quiet);this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();}
+ prepareDirectView(){
+  if(this.visitedOnce){this.resumeVisited();return;}
+  this.mode='prepared';this.workshop.cancelInteraction();this.actor.stop();this.workshop.selected=null;this.syncHints();this.workshop.draw();this.time=0;this.adventure.setActive(false,this.quiet);this.emit();this.onFrame();
+ }
+ resumeVisited(){
+  this.directRequested=false;this.mode='workshop';this.time=0;this.last=null;this.adventure.setActive(false,this.quiet);
+  this.actor.settleInPlace();this.syncHints();this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();
+ }
+ reveal(){
+  if(this.visitedOnce){this.resumeVisited();return;}
+  if(this.quiet){this.enter();return;}
+  this.mode='clearing';this.time=0;this.last=null;this.adventure.setActive(false,this.quiet);this.blendWeights(1,0);this.emit();
+ }
+ startIntro(){
+  if(this.visitedOnce){this.resumeVisited();return;}
+  if(this.quiet){this.enter();return;}
+  this.mode='intro';this.time=0;this.last=null;this.adventure.setActive(false,this.quiet);this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();this.onIntro?.();
+ }
+ beginWorkshopReveal(){
+  if(this.mode!=='intro')return;
+  this.enter();
+ }
+ enter(){
+  this.visitedOnce=true;this.directRequested=false;this.mode='workshop';this.time=0;this.hintStartedAt=null;this.adventure.setActive(false,this.quiet);this.actor.enter(this.quiet);this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();
+ }
  tick(){
   if(!this.active||document.hidden||this.disposed){this.last=null;return false;}
   const now=performance.now(),elapsed=this.last==null?0:Math.max(0,(now-this.last)/1000),dt=Math.min(.1,elapsed);this.last=now;
@@ -106,7 +154,16 @@ export class WorkshopChapter{
    else this.time=0;
    return changed;
   }
-  if(this.mode==='revealing'){this.time+=dt;this.blend(Math.min(1,this.time/room.transition.reveal));if(this.time>=room.transition.reveal)this.enter();return true;}
+  if(this.mode==='clearing'){
+   this.time+=dt;
+   const p=Math.min(1,this.time/room.transition.clear);
+   const s=p*p*(3-2*p);
+   // Clear golden light directly into the painted workshop background.
+   this.blendWeights(1-s,s);
+   if(p>=1)this.startIntro();
+   return true;
+  }
+  if(this.mode==='intro')return false;
   if(this.mode!=='workshop')return false;
   // Match the castle guide's wall-clock travel even on a slow renderer. The
   // shared active/visibility gate above already resets time during real pauses.
@@ -114,9 +171,9 @@ export class WorkshopChapter{
   this.syncHints();
   return this.workshop.draw()||actorChanged;
  }
- blend(amount){const r=this.adventure.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.gold.value=this.adventure.texture;this.material.uniforms.room.value=this.workshop.texture;this.material.uniforms.reveal.value=amount;try{r.autoClear=true;r.setRenderTarget(this.target);r.render(this.scene,this.camera);}finally{r.setRenderTarget(previous);r.autoClear=auto;}this.onFrame();}
- emit(){if(this.disposed)return;this.syncHints();const state={mode:this.mode,directRequested:Boolean(this.directRequested),loading:this.preparing,error:this.error,waiting:this.adventure.state==='lit'&&this.mode==='castle',selected:this.workshop.selected,actorState:this.actor?.state||'hidden',actorTarget:this.actor?.target||null,dressed:Boolean(this.actor?.wearDress),changing:Boolean(this.actor?.change)},key=JSON.stringify(state);if(key===this.emission)return;this.emission=key;this.onState(state);}
- restore(){this.actor.restore();this.workshop.restore();if(this.mode==='revealing')this.blend(Math.min(1,this.time/room.transition.reveal));this.onFrame();}
+ blendWeights(goldWeight,roomWeight){const r=this.adventure.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.gold.value=this.adventure.texture;this.material.uniforms.room.value=this.workshop.texture;this.material.uniforms.goldWeight.value=goldWeight;this.material.uniforms.roomWeight.value=roomWeight;try{r.autoClear=true;r.setRenderTarget(this.target);r.render(this.scene,this.camera);}finally{r.setRenderTarget(previous);r.autoClear=auto;}this.onFrame();}
+ emit(){if(this.disposed)return;this.syncHints();const state={mode:this.mode,directRequested:Boolean(this.directRequested),loading:this.preparing,error:this.error,waiting:this.adventure.state==='lit'&&this.mode==='castle',selected:this.workshop.selected,actorState:this.actor?.state||'hidden',actorTarget:this.actor?.target||null,dressed:Boolean(this.actor?.wearDress),changing:Boolean(this.actor?.change),hintsRemaining:this.activeHintGroups.length},key=JSON.stringify(state);if(key===this.emission)return;this.emission=key;this.onState(state);}
+ restore(){this.actor.restore();this.workshop.restore();if(this.mode==='clearing'){const p=Math.min(1,this.time/room.transition.clear);const s=p*p*(3-2*p);this.blendWeights(1-s,s);}this.onFrame();}
  releaseGPU(){this.adventure.guide?.releaseGPU();this.actor.releaseGPU();this.workshop.releaseGPU();if(!this.adventure.renderer.getContext().isContextLost())return;this.geometry.dispose();this.material.dispose();this.target.dispose();}
  dispose(){this.disposed=true;this.actor.dispose();this.workshop.dispose();this.geometry.dispose();this.material.dispose();this.target.dispose();}
 }

@@ -1,0 +1,80 @@
+/* Shared alignment coordinates and Iansui (芫荽) typography across Chapters 1, 2 and 3.
+   Row 1: 1 / prologue, 2 / departure, 3 / onward
+   Row 2: 日常，也值得寫成童話 / 推開門扉，朝心裡的光出發 / 旅程，還在繼續 */
+:root{
+  --chapter-label-y:12.5%;
+  --chapter-heading-y:23.5%;
+}
+
+#chapter-intro{
+  position:absolute;z-index:7;pointer-events:none;
+  box-sizing:border-box;
+  --spread-w:625px;
+  --spread-h:440px;
+}
+#chapter-intro[hidden]{display:none}
+/* Soft diffused cream-blush mist behind Chapter 2 lettering so it stays crisp over the workshop curtains and bookcase */
+#chapter-intro[data-chapter="workshop"]::before{
+  content:"";position:absolute;left:50%;top:21%;width:84%;height:32%;
+  transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(ellipse,rgba(255,252,254,.92) 18%,rgba(254,242,248,.78) 48%,rgba(255,247,224,.36) 70%,transparent 86%);
+  filter:blur(6px);
+}
+
+.chapter-intro-label,
+.journey-sky-label{
+  position:absolute;left:50%;top:var(--chapter-label-y);margin:0;
+  transform:translateX(-50%);
+  width:88%;max-width:92%;
+  text-align:center;pointer-events:none;
+  color:#845678;
+  font-family:var(--font-body);
+  font-weight:500;
+  font-size:clamp(16px,calc(var(--spread-w) * 0.036),24px);
+  line-height:1.25;
+  letter-spacing:.08em;
+  white-space:nowrap;
+  text-shadow:
+    0 2px 14px rgba(255,253,250,.98),
+    0 0 26px rgba(255,251,247,.95),
+    0 1px 2px rgba(255,255,255,.95);
+}
+
+.chapter-intro-heading,
+.journey-sky-title{
+  position:absolute;left:50%;top:var(--chapter-heading-y);margin:0;
+  transform:translateX(-50%);
+  width:88%;max-width:92%;
+  color:#5a3552;text-align:center;pointer-events:none;
+  font-family:var(--font-body);
+  font-weight:600;
+  font-size:clamp(16px,calc(var(--spread-w) * 0.043),30px);
+  line-height:1.28;
+  letter-spacing:.12em;
+  white-space:nowrap;
+  text-shadow:
+    0 2px 14px rgba(255,253,250,.98),
+    0 0 28px rgba(255,251,247,.95),
+    0 1px 2px rgba(255,255,255,.95);
+}
+html[lang="en"] .chapter-intro-heading,
+html[lang="en"] .journey-sky-title{
+  font-size:clamp(14px,calc(var(--spread-w) * 0.036),26px);
+  letter-spacing:.03em;
+  white-space:normal;
+  text-wrap:balance;
+}
+
+/* Portrait mobile keeps both rows crisp and cleanly separated inside zoomed or overview spreads */
+[data-reading-portrait="true"] .chapter-intro-label,
+[data-reading-portrait="true"] .journey-sky-label{
+  font-size:clamp(14px,calc(var(--spread-w) * 0.048),21px);
+}
+[data-reading-portrait="true"] .chapter-intro-heading,
+[data-reading-portrait="true"] .journey-sky-title{
+  font-size:clamp(16px,calc(var(--spread-w) * 0.056),24px);
+}
+html[lang="en"] [data-reading-portrait="true"] .chapter-intro-heading,
+html[lang="en"] [data-reading-portrait="true"] .journey-sky-title{
+  font-size:clamp(14px,calc(var(--spread-w) * 0.048),21px);
+}

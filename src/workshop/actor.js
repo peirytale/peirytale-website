@@ -205,6 +205,15 @@ export class WorkshopActor{
  seek(seconds){if(!this.motion)return false;this.manual=true;this.elapsed=Math.max(0,Math.min(this.motion.duration,seconds));if(this.elapsed>=this.motion.duration)this.completeMotion();else this.updateFrame(0,true);this.workshop.draw();return true;}
  resume(){this.manual=false;}
  cancelRequest(){if(this.request)this.request.abort();}
+ settleInPlace(){
+  this.cancelRequest();
+  if(this.motion)this.completeMotion();
+  if(this.change){this.wearDress=this.change.wear;this.change=null;this.updateOutfitLight(0);}
+  this.carryPhase=null;this.carryWeight=null;this.manual=false;this.target=null;
+  this.group.visible=true;
+  this.setState('idle');
+  this.updateFrame();
+ }
  stop(){this.cancelRequest();this.change=null;this.updateOutfitLight(0);this.motion=null;this.carryPhase=null;this.carryWeight=null;this.manual=false;this.group.visible=false;this.target=null;this.setState('hidden');this.workshop.dirty=true;}
  releaseGPU(){if(!this.workshop.renderer.getContext().isContextLost())return;this.atlas.dispose();this.flow.dispose();this.silhouette?.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}
  restore(){this.atlas.needsUpdate=true;this.flow.needsUpdate=true;if(this.silhouette)this.silhouette.needsUpdate=true;this.updateFrame();}

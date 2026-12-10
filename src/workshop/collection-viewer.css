@@ -149,21 +149,22 @@
   box-shadow:0 12px 30px rgba(176,88,132,.18),inset 0 0 0 3px rgba(255,248,252,.72);
 }
 .collection-panel[data-collection=dress] .object-figure {
-  --light:#fff8e9; --middle:#f7d9e8; --rim:#cfadd0;
   --rotation-ink:#854b72;
   isolation:isolate; overflow:hidden;
   background:
-    radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(110,58,96,.38),transparent),
-    linear-gradient(116deg,transparent 8%,rgba(255,250,238,.26) 24%,transparent 38%,rgba(255,252,248,.16) 81%,transparent 94%),
-    radial-gradient(ellipse 60% 80% at 49% 38%,var(--light) 0%,var(--middle) 50%,transparent 100%),
-    linear-gradient(155deg,#f1c8db,#e2bddb 54%,var(--rim));
+    radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(110,58,96,.28),transparent),
+    repeating-linear-gradient(90deg,rgba(238,166,202,.17) 0 12px,transparent 12px 24px),
+    repeating-linear-gradient(0deg,rgba(246,216,144,.18) 0 12px,transparent 12px 24px),
+    radial-gradient(ellipse 68% 82% at 50% 42%,rgba(255,252,248,.52) 0%,transparent 76%),
+    linear-gradient(155deg,#fae4ef,#f3dce9 55%,#ecd5ea);
 }
 .collection-panel[data-item=dress-teacups] .object-figure {
-  --middle:#e7bfd2; --rim:#bc93bd;
   background:
-    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(96,54,88,.34),transparent),
-    radial-gradient(ellipse 26% 70% at 50% 49%,rgba(170,118,155,.42),transparent),
-    radial-gradient(ellipse at 22% 16%,#fff4e2,var(--middle) 58%,var(--rim));
+    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(96,54,88,.28),transparent),
+    repeating-linear-gradient(90deg,rgba(226,154,192,.18) 0 12px,transparent 12px 24px),
+    repeating-linear-gradient(0deg,rgba(240,208,148,.17) 0 12px,transparent 12px 24px),
+    radial-gradient(ellipse 32% 70% at 50% 49%,rgba(182,126,164,.18),transparent),
+    linear-gradient(155deg,#f6d9e8,#ecd0e2 56%,#e0c4df);
 }
 .collection-panel[data-collection=dress] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
@@ -190,12 +191,14 @@
   to {opacity:.58;transform:scale(.76)}
 }
 
-/* PROP 2: Bookshelf — Macaron Pastel Sky & Lace Keepsake Stage */
+/* PROP 2: Bookshelf — Woven Pastel Cloth Keepsake Stage */
 .collection-panel[data-collection=book] .object-figure {
   --rotation-ink:#536e9e;
   background:
-    radial-gradient(ellipse 32% 4.2% at 50% 93%,rgba(96,104,158,.22),transparent 96%),
-    radial-gradient(ellipse at 48% 36%,#ffffff 0%,#eef5ff 60%,#dceafd 100%);
+    radial-gradient(ellipse 32% 4.2% at 50% 93%,rgba(96,104,158,.20),transparent 96%),
+    repeating-linear-gradient(90deg,rgba(164,198,242,.16) 0 12px,transparent 12px 24px),
+    repeating-linear-gradient(0deg,rgba(246,184,212,.14) 0 12px,transparent 12px 24px),
+    linear-gradient(160deg,#f8fbff 0%,#eff5ff 56%,#faf1fa 100%);
 }
 .collection-panel[data-collection=book] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
@@ -210,22 +213,24 @@
   --height:min(62cqh,74cqw); --width:calc(var(--height)*.705); --depth:calc(var(--height)*.078);
   position:relative; width:var(--width); height:var(--height);
   margin-bottom:calc(var(--height)*.26);
-  transform-style:preserve-3d;
+  -webkit-transform-style:preserve-3d; transform-style:preserve-3d;
 }
 .book-volume > *{position:absolute; display:block}
 .book-cover {
-  inset:0; background-size:100% 100%; border-radius:2px; backface-visibility:hidden;
-  box-shadow:inset 1px 0 2px #fffc,inset -1px -1px 2px rgba(72,48,88,.36);
+  inset:0; background-size:100% 100%; border-radius:2px;
+  -webkit-backface-visibility:hidden; backface-visibility:hidden;
+  box-shadow:inset 1px 0 2px #fffc,inset -1px -1px 2px rgba(72,48,88,.18);
 }
 .book-cover::after {
   content:''; position:absolute; inset:0;
-  background:linear-gradient(90deg,rgba(72,48,88,.24),transparent 2%,rgba(255,255,255,.32) 3%,rgba(72,48,88,.2) 4%,transparent 6%);
+  -webkit-backface-visibility:hidden; backface-visibility:hidden;
+  background:linear-gradient(90deg,rgba(72,48,88,.14),transparent 2%,rgba(255,255,255,.34) 3%,rgba(72,48,88,.12) 4%,transparent 6%);
 }
 .book-cover.front {transform:translateZ(calc(var(--depth)*.5))}
 .book-cover.rear {transform:rotateY(180deg) translateZ(calc(var(--depth)*.5)); background-position:center; background-size:cover}
 .book-cover.rear::after {transform:scaleX(-1)}
 .book-spine,.paper-edge {top:1px; bottom:1px; width:var(--depth); left:50%}
-.book-spine {background-position:left; background-size:var(--width) 100%; transform:translateX(-50%) rotateY(-90deg) translateZ(calc(var(--width)*.498)); box-shadow:inset -4px 0 6px rgba(72,48,88,.36)}
+.book-spine {background-position:left; background-size:var(--width) 100%; transform:translateX(-50%) rotateY(-90deg) translateZ(calc(var(--width)*.498)); box-shadow:inset -4px 0 6px rgba(72,48,88,.20)}
 .paper-edge {transform:translateX(-50%) rotateY(90deg) translateZ(calc(var(--width)*.487))}
 .paper-edge,.paper-top,.paper-bottom {background:repeating-linear-gradient(90deg,#f2e8ee 0px,#fffdfe 1px,#e4d7df 2px)}
 .paper-top,.paper-bottom {width:99%; height:var(--depth); top:50%; left:.4%; background:repeating-linear-gradient(0deg,#f0e6ec,#fffdfe 1px,#e7dbe3 2px)}
@@ -323,16 +328,11 @@
 .collection-panel :is(.object-rotate,.object-reset):hover {background:#fff6}
 
 /* Story Note */
-.collection-note {padding:8px 4px 8px}
+.collection-note {padding:10px 4px 6px}
 .collection-note p,.journal-copy p {
   margin:0 0 .7em; font:500 clamp(15.5px,1.7vw,17.5px)/1.8 var(--font-body); color:var(--ink);
 }
-.collection-meta {
-  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
-  padding-top:4px;
-}
-.collection-panel[data-collection=book] .collection-meta {justify-content:center; padding-top:2px}
-.collection-note small {font:500 13.5px/1.4 var(--font-ui); color:var(--muted); letter-spacing:.03em}
+.collection-note p:last-child {margin-bottom:0}
 
 /* Woven Fabric Scroll Tag */
 .original-post {
@@ -388,6 +388,34 @@
 .cloth-study img {
   display:block; width:100%; height:auto;
   aspect-ratio:1; object-fit:cover; border-radius:4px;
+  filter:brightness(1.15) contrast(1.03) saturate(1.08);
+}
+/* Adaptive sunlit lift for dimmer cloth swatches so they stay vivid against the bright macaron mount */
+.collection-panel:is(
+  [data-item=fabric-navy],
+  [data-item=fabric-stationery],
+  [data-item=fabric-paper-pieces],
+  [data-item=fabric-stripe-bouquet],
+  [data-item=fabric-daisy],
+  [data-item=fabric-berry-windows],
+  [data-item=fabric-red-quilt],
+  [data-item=fabric-tea-blue]
+) .cloth-study img {
+  filter:brightness(1.24) contrast(1.04) saturate(1.12);
+}
+.collection-panel:is([data-item=fabric-berry-blue],[data-item=fabric-chess]) .cloth-study img {
+  filter:brightness(1.36) contrast(1.06) saturate(1.14);
+}
+.collection-panel[data-item=fabric-black-gingham] .cloth-study img {
+  filter:brightness(1.30) contrast(1.06) saturate(1.02);
+}
+.collection-panel:is(
+  [data-item=fabric-cats],
+  [data-item=fabric-pink-gingham],
+  [data-item=fabric-blue-filigree],
+  [data-item=tea-cloth]
+) .cloth-study img {
+  filter:brightness(1.08) contrast(1.02) saturate(1.05);
 }
 
 /* PROP 4: Sewing Machine — Open Two-Page Atelier Scrapbook Spread */
@@ -465,7 +493,7 @@
 
 /* Storybook Ribbon Page-Turner Pager */
 .collection-pager {
-  margin-left:auto; display:flex; align-items:center; gap:8px;
+  margin-left:auto; display:flex; align-items:center; gap:8px; flex:none;
   font:500 14.5px/1 var(--font-display); font-variant-numeric:tabular-nums; color:var(--muted);
 }
 .collection-pager output {
@@ -530,7 +558,8 @@
   .collection-layer .collection-panel {border-radius:22px; font-size:14px}
   .collection-layer .collection-panel::after {inset:6px; border-radius:16px}
   .collection-panel .collection-head {margin:0 16px; padding:12px 0 9px}
-  .collection-panel .collection-foot {margin:0 16px; padding:8px 0 11px; min-height:52px}
+  .collection-panel .collection-foot {margin:0 16px; padding:8px 0 11px; min-height:52px; flex-wrap:wrap; row-gap:8px; gap:8px}
+  .collection-layer .collection-panel [data-teacup-outfit] {order:-1; margin-right:auto}
   .collection-body {padding:10px 16px 6px}
   .collection-head h2,.collection-previous-title {font-size:22px}
   .collection-category {font-size:12.5px; padding:3px 10px 3px 8px}
@@ -560,7 +589,7 @@
   .journal-copy h3 {margin:0 0 5px; font-size:20px}
   .journal-copy p {font-size:14.5px; line-height:1.58; margin-bottom:0}
   .collection-layer .collection-panel [data-teacup-outfit] {padding:7px 15px; font-size:14px}
-  .original-post {white-space:nowrap; font-size:13px; padding:5px 10px; gap:4px}
+  .original-post {white-space:nowrap; font-size:12.5px; padding:5px 10px; gap:4px}
   .collection-pager {gap:5px; font-size:13.5px}
   .collection-pager .pager-btn {width:36px; height:36px; min-width:36px; min-height:36px}
   .collection-pager output {min-width:3.4em; padding:5px 8px}

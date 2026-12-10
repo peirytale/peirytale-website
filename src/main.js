@@ -10,7 +10,10 @@ import {loadingCopy} from './content/loading.js';
 import {adventure as adventureConfig,adventureCopy} from './castle-adventure/config.js';
 import {teacupCopy} from './content/teacup-dress.js';
 import {workshopCopy,room as workshopRoom,objects,toPage} from './workshop/layout.js';
+import {journeyCopy} from './content/journey.js';
+import {ChapterIntro} from './chapter-intro.js';
 import {clampReadingCenter,isPortraitBook,overviewFrame,readingFrame} from './reading-frame.js';
+const TITLE_PAGE=2,CASTLE_PAGE=3,WORKSHOP_PAGE=4,JOURNEY_PAGE=5;
 const app=document.querySelector('#app');
 const stored=(k,d)=>{try{return localStorage.getItem(k)||d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
@@ -20,6 +23,7 @@ const motionQuery=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=motionQuery.matches;
 let index=-1,targetIndex=-1,playing=false,turning=false,contents=false,run=0,navigation=0,scene,rotationDrag,pageDrag,suppressPointerClick=false;
 let film,filmPromise,rig,rigPromise,adventure,chapter,workshopUI,fallbackWorkshop,fallbackPromise,rigHandoff=false,filmCompletionAnnounced=false,startupReady=false;
+let journey,journeyUI,journeyPromise,fallbackJourney,fallbackJourneyPromise,chapterIntro,castleIntro='idle',lastFilmState=null,castleVerseLead=0;
 let directWorkshop=location.hash==='#workshop',workshopBridge=null,castleWorkshopEntry=false,handoffIntent=0;
 const music=new Music(updateMusic);
 const progress=document.querySelector('#loading-progress');
@@ -50,7 +54,7 @@ const workshopBounds=new Map(objects.map(({id,polygon})=>{
  return [id,[Math.min(...xs),Math.max(...xs)]];
 }));
 let readerOverview=false,readingCenter=null,readingLayout;
-const textSpread=page=>page===2||page===3;
+const textSpread=page=>page===TITLE_PAGE;
 function getReadingView(portrait){
  if((stage.dataset.readingPortrait==='true')!==portrait)stage.dataset.readingPortrait=String(portrait);
  const actor=chapter?.mode==='workshop'?chapter.actor:null;
@@ -58,13 +62,14 @@ function getReadingView(portrait){
  let chapterView=null;
  if(portrait&&!playing){
   if(textSpread(index)&&(!turning||textSpread(targetIndex)))chapterView='text';
-  if(index===4&&(!turning||castleWorkshopEntry)&&(!scene||film?.complete&&!scene.completion))chapterView='castle';
-  if(!turning&&index===5){
+  if(index===CASTLE_PAGE&&(!turning||castleWorkshopEntry)&&(!scene||film?.complete&&!scene.completion))chapterView='castle';
+  if(!turning&&index===WORKSHOP_PAGE){
    if(workshopEntered)chapterView='workshop';
    else if(castleWorkshopEntry)chapterView='castle';
   }
+  if(!turning&&index===JOURNEY_PAGE)chapterView='journey';
  }
- const hidden=!startupReady||contents||!chapterView||chapterView==='castle'&&(turning||index===5);
+ const hidden=!startupReady||contents||!chapterView||chapterView==='castle'&&(turning||index===WORKSHOP_PAGE);
  if(readingToggle.hidden!==hidden)readingToggle.hidden=hidden;
  const label=readingViewCopy[lang][readerOverview?'detail':'overview'];
  if(readingToggle.textContent!==label)readingToggle.textContent=label;
@@ -105,6 +110,9 @@ function positionFallback(){
   for(const property of ['--book-width','--book-height','--book-center-x','--book-center-y'])ui.style.removeProperty(property);
  }
  fallbackWorkshop?.position();
+ fallbackJourney?.position();
+ journeyUI?.position();
+ chapterIntro?.position();
 }
 const castleHit=document.createElement('button');
 castleHit.id='castle-enter';castleHit.hidden=true;castleHit.dataset.action='castle-enter';app.querySelector('.stage').append(castleHit);
@@ -120,20 +128,27 @@ function syncAdventureUI(state){
   const message={approaching:'running',pushing:'pushing',lit:'lit'}[state.state];
   if(message)document.querySelector('#announcement').textContent=adventureCopy[lang][message];
  }
- const visible=startupReady&&index===4&&!turning&&!contents&&!playing&&canvas.dataset.rigHandoff==='complete';
+ const visible=startupReady&&index===CASTLE_PAGE&&!turning&&!contents&&!playing&&canvas.dataset.rigHandoff==='complete';
  if(visible&&!quiet&&!adventure?.approachReady)prepareGate();
  castleHit.hidden=!visible||(!quiet&&!adventure?.approachReady)||!adventure?.loaded||chapter?.mode!=='castle';castleHit.disabled=adventure?.state!=='idle';castleHit.setAttribute('aria-label',adventureCopy[lang].enter);
  if(pendingDoorEntry&&!castleHit.hidden&&!castleHit.disabled){pendingDoorEntry=false;adventure.start();}
  if(visible&&castleHitProjection!==scene.layout){castleHitProjection=scene.layout;const points=adventureConfig.hitPolygon.map(scene.pageProjection()),xs=points.map(p=>p.x),ys=points.map(p=>p.y),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top;Object.assign(castleHit.style,{left:`${left}px`,top:`${top}px`,width:`${w}px`,height:`${h}px`,clipPath:`polygon(${points.map(p=>`${(p.x-left)/w*100}% ${(p.y-top)/h*100}%`).join(',')})`});}
 }
 function refreshChapter(){workshopUI?.positionGuide();if(scene&&chapter&&scene.pageFilm===chapter)scene.updatePageFilmMaps();}
-function workshopVisible(){return startupReady&&!turning&&!contents&&!playing&&(index===5||index===4&&chapter?.mode==='castle');}
+function workshopVisible(){return startupReady&&!turning&&!contents&&!playing&&(index===WORKSHOP_PAGE||index===CASTLE_PAGE&&chapter?.mode==='castle');}
 let announcedWorkshop=false;
+function syncPageHint(){
+ if(!scene)return;
+ const workshopCorner=index===WORKSHOP_PAGE&&chapter?.mode==='workshop'&&!chapter.hasRemainingHints()&&workshopUI?.viewer?.layer?.hidden!==false&&chapter.actor.state!=='entering'&&chapter.actor.state!=='hidden';
+ if(workshopCorner&&!journey?.loaded)prepareJourney().catch(console.warn);
+ const enabled=startupReady&&!quiet&&!playing&&!turning&&!contents&&(index===TITLE_PAGE||workshopCorner);
+ scene.setPageHint(enabled,workshopCorner?260:undefined);
+}
 function syncWorkshopUI(state){
  if(!scene)return;
  if(state){
   const previousMode=canvas.dataset.workshopState,previousActor=canvas.dataset.workshopActorState;
-  canvas.dataset.workshopState=state.mode;canvas.dataset.workshopLoading=String(state.loading);canvas.dataset.workshopError=state.error||'';canvas.dataset.workshopActorState=state.actorState;canvas.dataset.workshopActorTarget=state.actorTarget||'';
+  canvas.dataset.workshopState=state.mode;canvas.dataset.workshopLoading=String(state.loading);canvas.dataset.workshopError=state.error||'';canvas.dataset.workshopActorState=state.actorState;canvas.dataset.workshopActorTarget=state.actorTarget||'';canvas.dataset.workshopHintsRemaining=String(state.hintsRemaining??'');
   if(state.mode==='workshop'&&!announcedWorkshop){announcedWorkshop=true;document.querySelector('#announcement').textContent=workshopCopy[lang].ready;}
   if(state.mode==='workshop'&&state.actorState==='entering'&&previousActor!=='entering')document.querySelector('#announcement').textContent=workshopCopy[lang].entering;
   if(state.mode==='workshop'&&state.actorState==='idle'&&previousActor==='entering')document.querySelector('#announcement').textContent=workshopCopy[lang].actorReady;
@@ -144,33 +159,44 @@ function syncWorkshopUI(state){
   if(!state.changing)canvas.dataset.workshopDressed=String(state.dressed);
   if(state.mode==='castle')announcedWorkshop=false;
  }
- refreshChapter();syncAdventureUI();workshopUI?.sync(workshopVisible());
+ refreshChapter();syncAdventureUI();workshopUI?.sync(workshopVisible());syncPageHint();
+}
+function journeyVisible(){return startupReady&&!turning&&!contents&&!playing&&index===JOURNEY_PAGE;}
+function syncJourneyUI(state){
+ if(state&&scene){
+  canvas.dataset.journeyState=state.state;
+  canvas.dataset.journeyTime=String(state.time);
+  canvas.dataset.journeyOpacity=String(state.opacity);
+ }
+ const phase=scene?journey?.state||'idle':fallbackJourney?.state||'idle';
+ journeyUI?.sync({visible:journeyVisible(),phase});
 }
 castleHit.addEventListener('click',()=>adventure?.start());
-canvas.addEventListener('bookresize',()=>{syncAdventureUI();workshopUI?.position();});
+canvas.addEventListener('bookresize',()=>{syncAdventureUI();workshopUI?.position();journeyUI?.position();chapterIntro?.position();});
 ui.style.setProperty('--printed-label-top',`${pageTypography.layout.labelY/1408*100}%`);ui.style.setProperty('--printed-heading-top',`${pageTypography.layout.headingY/1408*100}%`);ui.style.setProperty('--printed-center',`${pageTypography.layout.x/1024*100}%`);
 ui.style.setProperty('--cover-image',`url("${import.meta.env.BASE_URL}assets/storybook-cover.webp")`);
 canvas.addEventListener('bookresize',({detail:r})=>{positionReadingUI(r);openPrompt.style.setProperty('--book-height',`${r.height}px`);arrows.style.setProperty('--book-height',`${r.height}px`);});
 try{scene=new BookScene(canvas,()=>document.documentElement.dataset.texture='ready');scene.getReadingView=getReadingView;document.documentElement.dataset.renderer='webgl';}
 catch(error){document.documentElement.dataset.renderer='fallback';document.documentElement.dataset.texture='ready';console.warn('WebGL unavailable; using accessible book pages.',error.message);}
-if(filmTest&&scene)window.__peiryBook=scene;
+chapterIntro=new ChapterIntro(stage,scene||null,()=>lang,text=>document.querySelector('#announcement').textContent=text);
+if(filmTest){if(scene)window.__peiryBook=scene;window.__peiryChapterIntro=chapterIntro;}
 function updateMusic(state){
  const button=ui.querySelector('[data-action=music]');if(button){const label=state.enabled?copy[lang].musicOff:copy[lang].musicOn;button.querySelector('.music-label').textContent=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(state.enabled));}
  if(typeof canvas!=='undefined'){canvas.dataset.musicEnabled=String(state.enabled);canvas.dataset.musicPlaying=String(state.playing);canvas.dataset.musicContext=state.context;canvas.dataset.musicThemePlaying=String(state.themePlaying);canvas.dataset.musicPencilPlaying=String(state.pencilPlaying);canvas.dataset.musicThemeTime=state.themeTime.toFixed(3);canvas.dataset.musicThemeDuration=state.themeDuration.toFixed(3);canvas.dataset.musicThemeAsset=state.themeAsset;}
 }
-function forwardLocked(){return index===4&&Boolean(scene)&&!quiet&&(!film||!film.complete);}
+function forwardLocked(){return index===CASTLE_PAGE&&Boolean(scene)&&!quiet&&(!film||!film.complete);}
 function syncNavigation(){const next=ui.querySelector('[data-action=next]');if(next)next.disabled=turning||forwardLocked();canvas.dataset.nextLocked=String(forwardLocked());}
 function advance(){
  if(forwardLocked())return;
- if(scene&&targetIndex===4){
-  if(index!==4||turning)return;
+ if(scene&&targetIndex===CASTLE_PAGE&&!chapter?.visitedOnce){
+  if(index!==CASTLE_PAGE||turning)return;
   if(!adventure||adventure.state==='idle'){
    pendingDoorEntry=true;
    syncAdventureUI();
   }
   return;
  }
- go(targetIndex===5?-1:targetIndex+1);
+ go(targetIndex===JOURNEY_PAGE?-1:targetIndex+1);
 }
 let prioritizeRig;
 let rigDemanded=false;
@@ -200,14 +226,49 @@ function prepareRig(background=false){
   chapter=new WorkshopChapter(adventure,loader,syncWorkshopUI,refreshChapter);
   workshopUI=new WorkshopUI(app.querySelector('.stage'),scene,chapter,()=>lang,text=>document.querySelector('#announcement').textContent=text);
   if(rigTest){window.__peiryWorkshop=chapter;window.__peiryWorkshopUI=workshopUI;}
-  chapter.onTurn=turnToWorkshop;chapter.onReturn=()=>go(4);
-  chapter.onRetryDirect=()=>go(5,{immediate:true});
+  chapter.onTurn=turnToWorkshop;chapter.onReturn=()=>go(CASTLE_PAGE);chapter.onNextJourney=()=>go(JOURNEY_PAGE);chapter.onHintsChange=syncPageHint;
+  chapter.onRetryDirect=()=>go(WORKSHOP_PAGE,{immediate:true});
+  chapter.onIntro=()=>{
+   if(index!==WORKSHOP_PAGE||chapter?.mode!=='intro')return;
+   chapterIntro.start('workshop',{quiet,onDone:()=>{
+    if(index===WORKSHOP_PAGE&&chapter?.mode==='intro'){
+     chapter.beginWorkshopReveal();
+     syncWorkshopUI();
+    }
+   }});
+  };
   canvas.dataset.rigReady='true';
   return rig;
  }).catch(error=>{
   rigPromise=null;adventure?.dispose();rig?.dispose();adventure=null;rig=null;throw error;
  });
  return rigPromise;
+}
+async function prepareJourney(background=false){
+ if(!scene)return null;
+ journeyPromise??=Promise.all([
+  prepareRig(background),
+  import('./journey/chapter.js'),
+  import('./journey/ui.js'),
+ ]).then(async([,{JourneyChapter},{JourneyUI}])=>{
+  journey=new JourneyChapter(
+   scene.renderer,
+   loader,
+   ()=>adventure?.guide||null,
+   ()=>chapter?.workshop?.dressAtlas?.image||null,
+   syncJourneyUI,
+   ()=>scene?.updatePageFilmMaps()
+  );
+  journeyUI=new JourneyUI(stage,scene,()=>lang,text=>document.querySelector('#announcement').textContent=text);
+  if(rigTest){window.__peiryJourney=journey;window.__peiryJourneyUI=journeyUI;}
+  scene.attachJourney(journey);
+  await journey.prepare();
+  scene.updatePageFilmMaps();
+  return journey;
+ }).catch(error=>{
+  journeyPromise=null;throw error;
+ });
+ return journeyPromise;
 }
 async function prepareCastleArt(background=false){
  await prepareRig(background);
@@ -235,16 +296,16 @@ async function handoffRig(){
  if(rigHandoff)return;rigHandoff=true;const intent=++handoffIntent;
  try{await Promise.all([prepareCastleArt(),film.ready]);if(intent!==handoffIntent||rig.disposed||film.disposed)return;film.tick();await rig.capture(film.texture);if(intent!==handoffIntent)return;
  // Let the existing completion glints finish before the local-only loop starts.
- const canAttach=await new Promise(resolve=>{const settled=()=>{if(intent!==handoffIntent||rig.disposed||film.disposed){resolve(false);return;}if(index===4&&!turning&&!contents&&!playing&&scene.bindingMotion==='open'&&!scene.animation&&(!scene.completion||quiet)){resolve(true);return;}requestAnimationFrame(settled);};requestAnimationFrame(settled);});if(!canAttach)return;
+ const canAttach=await new Promise(resolve=>{const settled=()=>{if(intent!==handoffIntent||rig.disposed||film.disposed){resolve(false);return;}if(index===CASTLE_PAGE&&!turning&&!contents&&!playing&&scene.bindingMotion==='open'&&!scene.animation&&(!scene.completion||quiet)){resolve(true);return;}requestAnimationFrame(settled);};requestAnimationFrame(settled);});if(!canAttach)return;
  // Finish the already scheduled uploads before putting the flag loop on screen.
  if(!quiet)await adventure.approachPreparation?.catch(()=>false);
- if(intent!==handoffIntent||rig.disposed||film.disposed)return;scene.attachPageFilm(chapter);rig.resume();chapter.setActive(startupReady&&index===4&&!turning&&!contents&&!playing,quiet);canvas.dataset.rigHandoff='complete';syncAdventureUI();
+ if(intent!==handoffIntent||rig.disposed||film.disposed)return;scene.attachPageFilm(chapter);rig.resume();chapter.setActive(startupReady&&index===CASTLE_PAGE&&!turning&&!contents&&!playing,quiet);canvas.dataset.rigHandoff='complete';syncAdventureUI();
  }catch(error){rigHandoff=false;console.warn('Local castle animation unavailable; keeping completed artwork.',error.message);}
 }
 const castleLoadingDelay=2000;
 let castleLoadingTimer=null,castleLoadingElapsed=false;
 function syncCastleLoading(){
- const waiting=scene&&startupReady&&index===4&&!turning&&!contents&&!playing&&!quiet&&!film?.complete&&!film?.frames;
+ const waiting=scene&&startupReady&&index===CASTLE_PAGE&&castleIntro==='done'&&!turning&&!contents&&!playing&&!quiet&&!film?.complete&&!film?.frames;
  if(!waiting){
   clearTimeout(castleLoadingTimer);
   castleLoadingTimer=null;
@@ -266,32 +327,72 @@ function syncCastleLoading(){
 }
 canvas.addEventListener('bookresize',()=>{if(!castleLoading.hidden)syncCastleLoading();});
 function filmState(state){
- prologue.sync(state,lang,scene&&index===4&&!quiet&&!turning&&!contents&&!playing,scene);
+ lastFilmState=state;
+ if(state.state==='finished'||state.state==='fallback'||state.frames>0)castleVerseLead=0;
+ prologue.sync(state,lang,scene&&index===CASTLE_PAGE&&!quiet&&!turning&&!contents&&!playing,scene,castleVerseLead);
  // Navigation can overtake idle preparation.
  if(state.active&&(state.state==='playing'||(quiet&&state.state==='finished'))){
   loader.startStage('castlePlaying');
   // Leave the decoder the frame budget. Handoff also starts the rig if needed.
  }
- if(scene&&index===4&&!directWorkshop&&state.active&&(state.state==='fallback'||state.state==='finished'&&(film?.finishedNaturally||(quiet&&film?.complete))))handoffRig();
+ if(scene&&index===CASTLE_PAGE&&!directWorkshop&&state.active&&(state.state==='fallback'||state.state==='finished'&&(film?.finishedNaturally||(quiet&&film?.complete))))handoffRig();
  canvas.dataset.filmState=state.state;canvas.dataset.filmTime=state.time.toFixed(4);canvas.dataset.filmActive=String(state.active);canvas.dataset.filmFrames=String(state.frames);canvas.dataset.filmSource=state.source;canvas.dataset.filmGeneration=String(state.generation);canvas.dataset.filmRecoveries=String(state.recoveries);canvas.dataset.filmPresentedTime=state.presentedTime.toFixed(4);
  syncNavigation();syncCastleLoading();
  if(state.state==='finished'&&state.active&&film?.finishedNaturally&&!filmCompletionAnnounced){filmCompletionAnnounced=true;announce();}
  if(state.state==='finished'&&state.active&&film?.finishedNaturally&&!quiet)scene?.startCompletionSparkle();
 }
 async function syncFilm(){
- const active=()=>startupReady&&[4,5].includes(index)&&!turning&&!contents&&!playing;
- const castleActive=()=>active()&&index===4&&!directWorkshop;
- film?.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});
+ const active=()=>startupReady&&[CASTLE_PAGE,WORKSHOP_PAGE].includes(index)&&!turning&&!contents&&!playing;
+ const onCastle=active()&&index===CASTLE_PAGE&&!directWorkshop;
+ const castleDrawingScreen=Boolean(scene&&index===CASTLE_PAGE&&!quiet&&!turning&&!contents&&!playing);
+ if(onCastle){
+  if(!scene||quiet||film?.complete||rigHandoff){castleIntro='done';castleVerseLead=0;}
+  else if(castleIntro==='idle'){
+   castleIntro='showing';castleVerseLead=0;
+   chapterIntro.start('castle',{
+    quiet,
+    onProgress:(_elapsed,verseLead)=>{
+     castleVerseLead=verseLead;
+     prologue.sync(lastFilmState,lang,Boolean(scene&&index===CASTLE_PAGE&&!quiet&&!turning&&!contents&&!playing),scene,castleVerseLead);
+    },
+    onDone:()=>{
+     if(castleIntro!=='showing')return;
+     castleIntro='done';castleVerseLead=1;
+     prologue.sync(lastFilmState,lang,Boolean(scene&&index===CASTLE_PAGE&&!quiet&&!turning&&!contents&&!playing),scene,1);
+     syncFilm();
+    },
+   });
+  }
+ }else if(castleIntro==='showing'&&index!==CASTLE_PAGE){
+  chapterIntro.cancel();
+  castleIntro='idle';castleVerseLead=0;prologue.resetLead();
+ }
+ if(!castleDrawingScreen)prologue.sync(lastFilmState,lang,false,scene,0);
+ chapterIntro.setPaused(contents);
+ const castleActive=()=>active()&&index===CASTLE_PAGE&&!directWorkshop&&castleIntro==='done';
+ const keepComplete=Boolean(film?.complete||directWorkshop||index===WORKSHOP_PAGE);
+ film?.setActive(castleActive(),quiet,{retainComplete:keepComplete});
  if(rigHandoff&&film&&!film.complete&&!workshopBridge&&!directWorkshop){chapter?.cancel();rigHandoff=false;delete canvas.dataset.rigHandoff;scene.attachPageFilm(film);}
- const returning=startupReady&&turning&&index===5&&targetIndex===4&&chapter?.mode==='returning'&&!contents&&!playing;
- chapter?.setActive(Boolean(rigHandoff&&canvas.dataset.rigHandoff==='complete'&&(active()||returning)),quiet);syncAdventureUI();workshopUI?.sync(workshopVisible());
+ const returning=startupReady&&turning&&index===WORKSHOP_PAGE&&targetIndex===CASTLE_PAGE&&chapter?.mode==='returning'&&!contents&&!playing;
+ chapter?.setActive(Boolean(rigHandoff&&canvas.dataset.rigHandoff==='complete'&&(active()||returning)),quiet);
+ if(active()&&index===WORKSHOP_PAGE&&chapter?.mode==='prepared'&&chapter.workshop.loaded){
+  if(chapter.visitedOnce)chapter.resumeVisited();
+  else if(quiet)chapter.enter();
+  else chapter.startIntro();
+ }
+ if(active()&&index===WORKSHOP_PAGE&&chapter?.workshop.loaded&&!journey?.loaded)prepareJourney(true).catch(console.warn);
+ syncAdventureUI();workshopUI?.sync(workshopVisible());
+ const jVisible=journeyVisible();
+ journey?.setActive(jVisible,quiet);
+ if(jVisible&&journey?.loaded&&journey.state==='idle')journey.start(quiet);
+ syncJourneyUI();
  if(!scene||film)return;
- filmPromise??=import('./page-film/controller.js').then(({PageFilm})=>{film=new PageFilm(scene.renderer,()=>scene.dirty=true,filmState);scene.attachPageFilm(film);music.bind(film.video);if(filmTest){window.__peiryPageFilm=film;window.__peiryBook=scene;}film.setActive(castleActive(),quiet,{retainComplete:directWorkshop||index===5});return film;});
+ filmPromise??=import('./page-film/controller.js').then(({PageFilm})=>{film=new PageFilm(scene.renderer,()=>scene.dirty=true,filmState);scene.attachPageFilm(film);music.bind(film.video);if(filmTest){window.__peiryPageFilm=film;window.__peiryBook=scene;}film.setActive(castleActive(),quiet,{retainComplete:keepComplete});return film;});
  await filmPromise;
 }
-canvas.addEventListener('webglcontextlost',()=>{film?.setActive(false);chapter?.setActive(false,quiet);chapter?.releaseGPU();});
-canvas.addEventListener('webglcontextrestored',()=>{film?.restore();rig?.restore();adventure?.restore();chapter?.restore();scene?.filmCompositor?.invalidate();if(scene){scene.renderer.shadowMap.needsUpdate=true;scene.dirty=true;}syncFilm();});
-window.addEventListener('pagehide',ev=>{if(ev.persisted){film?.setActive(false);chapter?.setActive(false,quiet);}else{film?.dispose();chapter?.dispose();workshopUI?.dispose();adventure?.dispose();rig?.dispose();music.dispose();loader.dispose();scene?.filmCompositor?.dispose();if(scene)cancelAnimationFrame(scene.frame);}});
+canvas.addEventListener('webglcontextlost',()=>{film?.setActive(false);chapter?.setActive(false,quiet);chapter?.releaseGPU();journey?.setActive(false,quiet);journey?.releaseGPU();});
+canvas.addEventListener('webglcontextrestored',()=>{film?.restore();rig?.restore();adventure?.restore();chapter?.restore();journey?.restore();scene?.filmCompositor?.invalidate();if(scene){scene.renderer.shadowMap.needsUpdate=true;scene.dirty=true;}syncFilm();});
+window.addEventListener('pagehide',ev=>{if(ev.persisted){film?.setActive(false);chapter?.setActive(false,quiet);journey?.setActive(false,quiet);chapterIntro?.setPaused(true);}else{film?.dispose();chapter?.dispose();workshopUI?.dispose();journey?.dispose();journeyUI?.dispose();chapterIntro?.dispose();fallbackWorkshop?.dispose();fallbackJourney?.dispose();adventure?.dispose();rig?.dispose();music.dispose();loader.dispose();scene?.filmCompositor?.dispose();if(scene)cancelAnimationFrame(scene.frame);}});
 window.addEventListener('pageshow',ev=>{if(ev.persisted)syncFilm();});
 function render(){
  const t=copy[lang],page=t.chapters[index],printed=page?pageTextRows(page):null;
@@ -299,10 +400,11 @@ function render(){
  document.documentElement.dataset.coverVisible=String(index<0&&!turning);
  openPrompt.innerHTML=`<span class="open-main"><span class="open-spark" aria-hidden="true">✦</span>${t.open}<span class="open-spark" aria-hidden="true">✦</span></span><span class="open-help">${t.openHelp}</span>`;openPrompt.disabled=!startupReady||index>=0||turning||contents;openPrompt.setAttribute('aria-hidden',String(openPrompt.disabled));
  syncFilm();
- if(scene&&startupReady&&[3,4].includes(targetIndex))prepareCastleMedia();
- if(startupReady&&[4,5].includes(index)&&!scene)loader.startStage('castlePlaying');
+ if(chapterIntro.active)chapterIntro.render();
+ if(scene&&startupReady&&[TITLE_PAGE,CASTLE_PAGE].includes(targetIndex))prepareCastleMedia();
+ if(startupReady&&[CASTLE_PAGE,WORKSHOP_PAGE].includes(index)&&!scene)loader.startStage('castlePlaying');
  if(quiet)scene?.stopCompletionSparkle();
- scene?.setPageHint(startupReady&&!quiet&&!playing&&!turning&&!contents&&(index===2||index===3));
+ syncPageHint();
  coverCopy.setAttribute('aria-hidden',String(index>=0||turning||contents));coverCopy.inert=contents;
  if(coverCopy.lang!==lang){coverCopy.lang=lang;coverCopy.innerHTML=`<span class="eyebrow"><span aria-hidden="true">✦</span> ${t.coverEyebrow} <span aria-hidden="true">✦</span></span><h1>${t.coverHeading}</h1><p class="cover-motto">${t.coverMotto}</p>`;}
  document.title=t.title;for(const sel of ['meta[name="description"]','meta[property="og:description"]'])document.querySelector(sel)?.setAttribute('content',t.description);document.querySelector('meta[property="og:title"]')?.setAttribute('content',t.title);
@@ -312,20 +414,28 @@ function render(){
  ui.innerHTML=`<header><a href="#cover" class="wordmark" aria-label="Peiry Tale"><span class="wordmark-medallion"><img src="${import.meta.env.BASE_URL}assets/brand-logo.webp" alt="" width="48" height="48"></span><span class="wordmark-name"><strong>Peiry Tale</strong></span></a><nav aria-label="${t.contents}"><button class="nav-charm" data-action="contents" aria-expanded="${contents}"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.8C5.2 4 7.8 4.2 10 5.8c2.2-1.6 4.8-1.8 7-1v10.2c-2.2-.8-4.8-.6-7 1-2.2-1.6-4.8-1.8-7-1z"/><path d="M10 5.8v10.2"/></svg><span>${t.contents}</span></button><button class="nav-charm" data-action="language"><span>${t.language}</span></button><button class="nav-charm" data-action="music" aria-label="${music.enabled?t.musicOff:t.musicOn}" aria-pressed="${music.enabled}"><svg class="music-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 5 9H2v6h3l5 4Z"/><path class="music-waves" d="M14 8q4 4 0 8M17 5q7 7 0 14"/><path class="music-muted" d="m14 9 6 6m0-6-6 6"/></svg><span class="music-label">${music.enabled?t.musicOff:t.musicOn}</span></button></nav></header>
  ${index<0?`<section class="cover-ui" aria-label="Peiry Tale"><div class="fallback-cover" aria-hidden="true"></div></section><div class="book-rotation" tabindex="0" role="group" aria-label="${t.rotateBook}" aria-describedby="rotation-help"></div><span id="rotation-help" class="sr-only">${t.rotateHelp}</span>`:
  `<section class="spread" aria-label="${page.label}" aria-busy="${turning}" data-left="${page.left}" data-right="${page.right}">${page.id==='castle'?`<p class="sr-only">${pageFilmCopy[lang].description} ${castlePrologue[lang].lines.join(' ')}</p>${!scene?`<img class="page-film-fallback" src="${import.meta.env.BASE_URL}assets/castle-page-fallback.webp" alt="" aria-hidden="true">`:""}`:''}<div class="fallback-leaf left-leaf ${page.left}" aria-hidden="true"></div><div class="right-leaf ${page.right}"><div class="page-copy" ${page.heading?'':'hidden'}><p class="printed-label eyebrow">${e(printed.label)}</p><h1 id="page-title" class="printed-heading ${page.id==='title-page'?'page-subtitle':''}" tabindex="-1">${printed.lines.map(line=>`<span class="printed-line">${e(line)}</span>`).join(' ')}</h1></div></div></section>
- <div class="page-turn-zones"><button class="page-hit left-hit" data-action="previous" aria-label="${index===0?t.cover:t.previous}" ${turning?'disabled':''}></button><button class="page-hit right-hit" data-action="next" aria-label="${index===5?t.cover:t.next}" ${turning?'disabled':''}></button></div>
+ <div class="page-turn-zones"><button class="page-hit left-hit" data-action="previous" aria-label="${index===0?t.cover:t.previous}" ${turning?'disabled':''}></button><button class="page-hit right-hit" data-action="next" aria-label="${index===JOURNEY_PAGE?t.cover:t.next}" ${turning?'disabled':''}></button></div>
  `}
- ${contents?`<div class="contents-backdrop" aria-hidden="true"></div><section class="contents" role="dialog" aria-modal="true" aria-labelledby="contents-title"><div class="contents-ribbon" aria-hidden="true"><span>✦</span> ${t.contentsChapters} <span>✦</span></div><h2 id="contents-title">${t.contents}</h2><div class="contents-chapters"><a href="#cover" ${index<0?'aria-current="page"':''}><span class="chapter-gem" aria-hidden="true">♡</span><span>${t.cover}</span></a>${storyChapters.map((p,i)=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}><span class="chapter-gem" aria-hidden="true">${['I','II','III','IV'][i]||'✦'}</span><span>${p.label}</span></a>`).join('')}</div><div class="contents-endpapers"><span class="endpapers-label">${t.bindingLeaves}</span><div class="endpapers-links">${bindingChapters.map(p=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}>${p.label}</a>`).join('')}</div></div><button class="contents-close" data-action="dismiss">${t.close} ×</button></section>`:''}`;
+ ${contents?`<div class="contents-backdrop" aria-hidden="true"></div><section class="contents" role="dialog" aria-modal="true" aria-labelledby="contents-title"><div class="contents-ribbon" aria-hidden="true"><span>✦</span> ${t.contentsChapters} <span>✦</span></div><h2 id="contents-title">${t.contents}</h2><div class="contents-chapters"><a href="#cover" ${index<0?'aria-current="page"':''}><span class="chapter-gem" aria-hidden="true">♡</span><span>${t.cover}</span></a>${storyChapters.map((p,i)=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}><span class="chapter-gem" aria-hidden="true">${['✦','1','2','3'][i]||'✦'}</span><span>${p.label}</span></a>`).join('')}</div><div class="contents-endpapers"><span class="endpapers-label">${t.bindingLeaves}</span><div class="endpapers-links">${bindingChapters.map(p=>`<a href="#${p.id}" ${page?.id===p.id?'aria-current="page"':''}>${p.label}</a>`).join('')}</div></div><button class="contents-close" data-action="dismiss">${t.close} ×</button></section>`:''}`;
  syncNavigation();syncCastleLoading();updateMusic(music.state);
  if(contents){const modal=ui.querySelector('.contents');for(const child of ui.children)if(child!==modal&&!child.classList.contains('contents-backdrop'))child.inert=true;}
  if(scene)getReadingView(isPortraitBook(stage.clientWidth,stage.clientHeight));
  else{
   positionFallback();
-  fallbackPromise??=import('./workshop/fallback.js').then(({WorkshopFallback})=>fallbackWorkshop=new WorkshopFallback(stage,mode=>go(mode==='workshop'?5:4,{immediate:true}),()=>{readingCenter=null;positionFallback();}));
-  fallbackPromise.then(f=>{f.sync({visible:startupReady&&[4,5].includes(index)&&!turning&&!contents,lang,reset:index!==5,direct:index===5});positionFallback();});
+  fallbackPromise??=import('./workshop/fallback.js').then(({WorkshopFallback})=>fallbackWorkshop=new WorkshopFallback(stage,mode=>go(mode==='journey'?JOURNEY_PAGE:mode==='workshop'?WORKSHOP_PAGE:CASTLE_PAGE,{immediate:true}),()=>{readingCenter=null;positionFallback();}));
+  fallbackPromise.then(f=>{f.sync({visible:startupReady&&[CASTLE_PAGE,WORKSHOP_PAGE].includes(index)&&!turning&&!contents,lang,reset:index!==WORKSHOP_PAGE,direct:index===WORKSHOP_PAGE});positionFallback();});
+  if(index===JOURNEY_PAGE||fallbackJourney){
+   fallbackJourneyPromise??=Promise.all([import('./journey/fallback.js'),import('./journey/ui.js')]).then(([{JourneyFallback},{JourneyUI}])=>{
+    journeyUI??=new JourneyUI(stage,null,()=>lang,text=>document.querySelector('#announcement').textContent=text);
+    fallbackJourney=new JourneyFallback(stage,()=>syncJourneyUI());
+    return fallbackJourney;
+   });
+   fallbackJourneyPromise.then(f=>{f.sync({visible:journeyVisible(),lang,quiet});syncJourneyUI();positionFallback();});
+  }
  }
 }
 window.addEventListener('resize',()=>{if(!scene)positionFallback();});
-function announce(){document.querySelector('#announcement').textContent=index<0?copy[lang].cover:index===5?workshopCopy[lang].title:index===4&&filmCompletionAnnounced?pageFilmCopy[lang].finished:copy[lang].chapters[index].label;}
+function announce(){document.querySelector('#announcement').textContent=index<0?copy[lang].cover:index===WORKSHOP_PAGE?workshopCopy[lang].title:index===JOURNEY_PAGE?copy[lang].chapters[JOURNEY_PAGE].label:index===CASTLE_PAGE&&filmCompletionAnnounced?pageFilmCopy[lang].finished:copy[lang].chapters[index].label;}
 function address(){
  const query = new URLSearchParams({lang});
  if (rigTest) query.set('rig-test', '1');
@@ -343,40 +453,67 @@ async function move(next,{immediate=false,duration=sequence.leafTurn,ticket=null
 async function prepareWorkshopTarget(ticket){
  if(!scene)return;
  await syncFilm();if(ticket!==navigation)return;
- if(!film.finishedNaturally)film.showFinal('fallback');
+ if(!film.finishedNaturally&&!film.complete)film.showFinal('fallback');
  await prepareRig();if(ticket!==navigation)return;
- chapter.directRequested=true;chapter.emit();await chapter.prepare();if(ticket!==navigation)return;
+ if(!chapter.workshop.loaded){
+  chapter.directRequested=true;chapter.emit();await chapter.prepare();if(ticket!==navigation)return;
+ }
  if(!chapter.workshop.loaded)throw Error(chapter.error||'Workshop unavailable');
  handoffIntent++;if(startupReady)await prepareReturn();if(ticket!==navigation)return;chapter.adventure.cancel();scene.attachPageFilm(chapter);rigHandoff=true;canvas.dataset.rigHandoff='complete';
- // Remove the previous guide from the actual texture before any new leaf is
- // exposed, including the first frame of a returning workshop page turn.
- chapter.prepareDirectView();
+ // Already-read workshop keeps its final state without resetting actor or re-running intro.
+ if(chapter.visitedOnce)chapter.resumeVisited();
+ else chapter.prepareDirectView();
 }
 async function go(next,{immediate=false,duration=sequence.leafTurn,fromDoor=false}={}){
  if(next<-1||next>=copy[lang].chapters.length)return null;
  pendingDoorEntry=false;
  castleWorkshopEntry=fromDoor;
- const ticket=++navigation;if(!fromDoor)workshopBridge=null;directWorkshop=next===5;
+ const ticket=++navigation;if(!fromDoor)workshopBridge=null;directWorkshop=next===WORKSHOP_PAGE;
+ if(next!==index){
+  chapterIntro.cancel();
+  if(index===CASTLE_PAGE&&castleIntro==='showing'){castleIntro='idle';castleVerseLead=0;prologue.resetLead();}
+ }
  await stop();if(ticket!==navigation)return null;
- if(next===4&&scene&&rigHandoff&&chapter&&!rig.nativeSource){
+ if(next===CASTLE_PAGE&&scene&&rigHandoff&&chapter&&!rig.nativeSource){
   await prepareReturn();
   if(ticket!==navigation)return null;
  }
- if(index===5&&next===4)chapter?.beginReturn();
- else if(index===5&&next!==5){chapter?.adventure.cancel();refreshChapter();}
- if(next===5&&!fromDoor){try{await prepareWorkshopTarget(ticket);}catch(error){if(chapter){chapter.error=error.message;chapter.directRequested=true;chapter.emit();}}if(ticket!==navigation)return null;}
+ if(index===WORKSHOP_PAGE&&next===CASTLE_PAGE)chapter?.beginReturn();
+ else if(index===WORKSHOP_PAGE&&next!==WORKSHOP_PAGE){
+  if(chapter?.visitedOnce)chapter.pauseVisited();
+  else{chapter?.adventure.cancel();refreshChapter();}
+ }
+ if(next===WORKSHOP_PAGE&&!fromDoor){try{await prepareWorkshopTarget(ticket);}catch(error){if(chapter){chapter.error=error.message;chapter.directRequested=true;chapter.emit();}}if(ticket!==navigation)return null;}
+ if(next===JOURNEY_PAGE&&scene){try{await prepareJourney();}catch(error){console.warn('Journey spread unavailable.',error.message);}if(ticket!==navigation)return null;}
+ if(index===JOURNEY_PAGE&&next!==JOURNEY_PAGE){if(!journey?.visitedOnce)journey?.reset();syncJourneyUI();}
  contents=false;
  if(next!==index)await move(next,{immediate,duration,ticket});else render();
  if(ticket!==navigation)return null;
- if(next===5&&!fromDoor&&chapter?.workshop.loaded){chapter.setActive(startupReady&&!turning&&!contents,quiet);chapter.enter();}
- if(next!==5){if(next===4)chapter?.back();else chapter?.cancel();render();}
+ if(next===WORKSHOP_PAGE&&!fromDoor&&chapter?.workshop.loaded){
+  chapter.setActive(startupReady&&!turning&&!contents,quiet);
+  if(chapter.visitedOnce)chapter.resumeVisited();
+  else if(quiet)chapter.enter();
+  else if(startupReady)chapter.startIntro();
+ }
+ if(next===JOURNEY_PAGE&&scene&&journey?.loaded){
+  const jVisible=journeyVisible();
+  journey.setActive(jVisible,quiet);
+  if(jVisible&&(journey.state==='idle'||journey.visitedOnce))journey.start(quiet);
+  syncFilm();
+ }
+ if(next!==WORKSHOP_PAGE){
+  if(next===CASTLE_PAGE)chapter?.back();
+  else if(chapter?.visitedOnce)chapter.pauseVisited();
+  else chapter?.cancel();
+  render();
+ }
  address();document.querySelector('#page-title')?.focus({preventScroll:true});return ticket;
 }
 async function turnToWorkshop(){
- if(workshopBridge||index!==4||chapter?.mode!=='turning')return;
+ if(workshopBridge||index!==CASTLE_PAGE||chapter?.mode!=='turning')return;
  const bridge={chapter};workshopBridge=bridge;
- const ticket=await go(5,{fromDoor:true,duration:workshopRoom.transition.turn*1000});
- if(!ticket||ticket!==navigation||workshopBridge!==bridge||index!==5||turning||chapter!==bridge.chapter)return;
+ const ticket=await go(WORKSHOP_PAGE,{fromDoor:true,duration:workshopRoom.transition.turn*1000});
+ if(!ticket||ticket!==navigation||workshopBridge!==bridge||index!==WORKSHOP_PAGE||turning||chapter!==bridge.chapter)return;
  workshopBridge=null;chapter.reveal();chapter.setActive(startupReady&&!contents&&!turning,quiet);syncWorkshopUI();
 }
 async function goToHash(hash,{immediate=false}={}){await go(chapterIndex(lang,hash),{immediate});}
@@ -414,8 +551,8 @@ app.addEventListener('click',async ev=>{
  if(action==='reading-view'){
   if(!readerOverview){
    // Reopen the same view of the selected garment after looking at the spread.
-   if(index===5&&scene&&chapter?.actor.state==='idle')readingCenter=scene.readingFrame.center;
-   else if(index!==5)readingCenter=null;
+   if(index===WORKSHOP_PAGE&&scene&&chapter?.actor.state==='idle')readingCenter=scene.readingFrame.center;
+   else if(index!==WORKSHOP_PAGE)readingCenter=null;
   }
   readerOverview=!readerOverview;
   if(scene)getReadingView(isPortraitBook(stage.clientWidth,stage.clientHeight));else positionFallback();
@@ -504,7 +641,7 @@ stage.addEventListener('click',ev=>{
  if(suppressPointerClick&&ev.detail!==0){ev.preventDefault();ev.stopImmediatePropagation();}
 },true);
 window.addEventListener('hashchange',()=>{if(startupReady)goToHash(location.hash,{immediate:quiet});});
-motionQuery.addEventListener('change',async ev=>{quiet=ev.matches;if(quiet&&playing)await go(2,{immediate:true});else render();});
+motionQuery.addEventListener('change',async ev=>{quiet=ev.matches;if(quiet&&chapterIntro.active)chapterIntro.finish();if(quiet&&playing)await go(TITLE_PAGE,{immediate:true});else render();});
 const loading=document.querySelector('#loading-screen'),retry=document.querySelector('#loading-retry'),loadingText=loadingCopy[lang];
 document.querySelector('#loading-title').textContent=loadingText.title;document.querySelector('#loading-detail').textContent=loadingText.detail;retry.textContent=loadingText.retry;ui.inert=true;coverCopy.inert=true;render();
 let drawing,castleArtwork;
@@ -523,9 +660,9 @@ function prepareCastleMedia(){
    .catch(()=>{if(!film.disposed)film.showFinal('fallback');});
  }).catch(error=>console.warn('Castle media unavailable.',error.message));
 }
-setAnimationProbe(()=>turning||playing||film?.nativePlaying||scene?.completion||scene?.framing||
+setAnimationProbe(()=>turning||playing||chapterIntro.active||film?.nativePlaying||scene?.completion||scene?.framing||
  ['waiting','curling','pulse'].includes(canvas.dataset.pageHint)||chapter?.actor.motion||chapter?.actor.change||
- ['turning','revealing'].includes(chapter?.mode)||
+ ['turning','clearing','intro','revealing'].includes(chapter?.mode)||['intro','running'].includes(journey?.state)||
  (adventure?.active&&adventure.state!=='idle'&&(adventure.state!=='lit'||chapter?.workshop.loaded))||
  document.querySelector('.collection-layer:not([hidden])'));
 async function warmStory(){
@@ -536,7 +673,7 @@ async function warmStory(){
  if(scene)prepareCastleMedia();
  const warmFarAssets=async()=>{
   const warmCollections=()=>import('./workshop/collection-viewer.js').then(m=>m.warmCollections(signal)).catch(console.warn);
-  const workshopEntry=index===5||!scene;
+  const workshopEntry=index===WORKSHOP_PAGE||!scene;
   if(workshopEntry)warmCollections();
   // Leave a short opportunity for input before starting work for distant
   // chapters. Foreground navigation can request any of these immediately.
@@ -547,10 +684,12 @@ async function warmStory(){
   if(!workshopEntry)warmCollections();
   if(scene){
    loader.startStage('castlePlaying');
-   if(index===5)prepareReturn().catch(console.warn);
+   if(index===WORKSHOP_PAGE)prepareReturn().catch(console.warn);
    prepareRig(true).then(async()=>{
     await idle();
     if(!signal.aborted)await chapter.prepare(true);
+    await idle();
+    if(!signal.aborted)await prepareJourney(true);
    }).catch(console.warn);
   }
  };
@@ -578,9 +717,11 @@ async function warmStory(){
 async function prepareStory(){
  retry.hidden=true;document.querySelector('#loading-detail').textContent=loadingText.detail;setLoadingProgress();
  const workshop=location.hash==='#workshop';
+ const directJourney=location.hash==='#journey';
  const results=await Promise.allSettled([
   music.prepare(),
-  workshop&&scene&&prepareRig().then(()=>chapter.prepare())
+  workshop&&scene&&prepareRig().then(()=>chapter.prepare()),
+  directJourney&&scene&&prepareJourney()
  ]);
  if(results.some(result=>result.status==='rejected')){document.querySelector('#loading-detail').textContent=loadingText.error;retry.hidden=false;return;}
  // Settle the GPU and requested spread beneath the same screen that was painted
@@ -589,7 +730,7 @@ async function prepareStory(){
  directWorkshop=location.hash==='#workshop';
  if(location.hash&&location.hash!=='#cover')await go(chapterIndex(lang,location.hash),{immediate:true});
  if(directWorkshop&&scene&&!chapter?.workshop.loaded){document.querySelector('#loading-detail').textContent=loadingText.error;retry.hidden=false;return;}
- if(!quiet&&(index===2||index===3))scene?.preparePageCurl();
+ if(!quiet&&index===TITLE_PAGE)scene?.preparePageCurl();
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  setLoadingProgress(100);music.setEnabled(true);
  loading.classList.add('leaving');

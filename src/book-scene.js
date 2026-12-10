@@ -17,7 +17,7 @@ export class BookScene{
   this.canvas=canvas;this.dirty=true;this.opened=false;this.progress=0;this.chapter=0;this.quiet=false;this.leftStack=0;
   const cfg=PAPER_PALETTE;
   this.readingFrame=overviewFrame;this.framing=false;
-  this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+  this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer:true});
   this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));this.renderer.setClearColor(cfg.clear);
   this.filmMap={value:null};this.filmMaterials=new Set();this.completionProgress={value:-1};this.canvas.dataset.completionEffect='none';this.supportsFilmCache=this.renderer.extensions.has('EXT_color_buffer_float');
   this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.needsUpdate=true;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -67,6 +67,7 @@ export class BookScene{
   this.canvas.dataset.binding='loaded';this.canvas.dataset.bindingGeometry='continuous-cloth';
   document.addEventListener('visibilitychange',()=>{this.lastTick=performance.now();});this.resize=()=>this.fit();window.addEventListener('resize',this.resize);this.fit();this.pose(0);this.setMotion('resting');
   this.ready=this.makeCover().then(()=>this.renderer.compileAsync(this.scene,this.camera)).finally(()=>onReady?.());
+  document.fonts?.load('500 68px "Iansui"').catch(()=>{});
   document.fonts?.ready.then(()=>{
    this.drawMark();this.markTexture.needsUpdate=true;
    for(const [k,tex] of this.textureCache){if(k.includes('/')){tex.dispose();this.textureCache.delete(k);}}
@@ -133,10 +134,11 @@ export class BookScene{
   }
   c.putImageData(image,0,0);return canvas;
  }
- mediaTexture(id){return id==='castle'?(this.pageFilm?.adventure?.texture||this.pageFilm?.texture):id==='workshop'&&this.pageFilm?.workshop?this.pageFilm.texture:null;}
+ mediaTexture(id){return id==='castle'?(this.pageFilm?.adventure?.texture||this.pageFilm?.texture):id==='workshop'&&this.pageFilm?.workshop?(['turning','clearing'].includes(this.pageFilm.mode)?this.pageFilm.texture:this.pageFilm.workshop.loaded?this.pageFilm.workshop.texture:null):id==='journey'&&this.journeyChapter?this.journeyChapter.texture:null;}
  updatePageFilmMaps(){for(const material of this.filmMaterials){const f=material.userData.pageFilm;f.map.value=this.mediaTexture(f.id);f.enabled.value=f.map.value?1:0;}this.filmMap.value=this.mediaTexture(this.page?.id);this.dirty=true;}
  setFilmLayer(material,id,side,verso=false){const f=material.userData.pageFilm;if(!f)return;f.id=id;f.map.value=this.mediaTexture(id);f.enabled.value=f.map.value?1:0;f.transform.value.set(verso?.5:side*.5,verso?0:.5);}
  attachPageFilm(film){this.pageFilm=film;this.updatePageFilmMaps();this.filmCompositor?.invalidate();this.dirty=true;}
+ attachJourney(journey){this.journeyChapter=journey;this.updatePageFilmMaps();this.filmCompositor?.invalidate();this.dirty=true;}
  projectPagePoint(x,y){
   this.book.updateWorldMatrix(true,false);
   const p=new THREE.Vector3(paperHingeX(1)+(x/960-.5)*2*PAGE_WIDTH,(.5-y/672)*PAGE_HEIGHT,PAPER_SURFACE_Z+.002).applyMatrix4(this.book.matrixWorld).project(this.camera);
@@ -301,7 +303,7 @@ export class BookScene{
   this.updatePageFilmMaps();
   if(hintEnabled)this.setPageHint(true);
  }
- setPageHint(enabled){
+ setPageHint(enabled,delay=pageHint.delay){
   if(Boolean(this.hint)===enabled)return;
   if(!enabled){
    this.pendingCurl={page:this.page?.id,strength:this.hintStrength||0};this.hint=null;this.hintStrength=0;this.sheets[0].visible=false;
@@ -310,7 +312,7 @@ export class BookScene{
   }
   const revealed=copy[this.lang].chapters[this.chapter+1];
   if(!revealed)return;
-  this.pendingCurl=null;this.hint={elapsed:0,started:null,revealed};this.hintStrength=0;this.canvas.dataset.pageHint='waiting';this.canvas.dataset.curlStrength='0.0000';
+  this.pendingCurl=null;this.hint={elapsed:0,started:null,revealed,delay};this.hintStrength=0;this.canvas.dataset.pageHint='waiting';this.canvas.dataset.curlStrength='0.0000';
   const sheet=this.sheets[0];sheet.material[0].map=this.texture(this.page.right,this.page,this.lang);sheet.material[1].map=this.texture(revealed.left);this.setFilmLayer(sheet.material[0],this.page.id,1);this.setFilmLayer(sheet.material[1],revealed.id,-1,true);
   sheet.geometry=this.curlGeometry;this.preparePageCurl();this.dirty=true;
  }
@@ -339,7 +341,7 @@ export class BookScene{
  }
  updatePageHint(dt){
   const hint=this.hint;if(!hint||hint.started===null||this.animation||this.paused||document.hidden)return;
-  hint.elapsed+=dt;const elapsed=hint.elapsed-pageHint.delay;
+  hint.elapsed+=dt;const elapsed=hint.elapsed-(hint.delay??pageHint.delay);
   let strength=0,state='waiting';
   if(elapsed>=0){
    if(elapsed<pageHint.unfurl){const t=elapsed/1000;strength=1-Math.exp(-4.5*t)*(Math.cos(8*t)+4.5/8*Math.sin(8*t));state='curling';}
@@ -443,7 +445,7 @@ export class BookScene{
   const turn=this.bindingMotion==='turning'?this.animation:null;
   const turnTime=turn?turn.duration-turn.elapsed:Infinity;
   if(this.animation&&!this.paused&&!document.hidden){const a=this.animation;a.elapsed+=Math.min(dt,Math.max(0,now-a.started));const p=a.duration?Math.min(1,a.elapsed/a.duration):1;a.update(a.linear?p:smooth(p));if(a.paint){this.renderer.shadowMap.needsUpdate=true;this.dirty=true;}if(p===1){this.animation=null;a.resolve(true);}}
-  this.updatePageHint(dt);this.updateCompletionSparkle(dt);if(this.pageFilm?.tick()){this.updatePageFilmMaps();this.dirty=true;}
+  this.updatePageHint(dt);this.updateCompletionSparkle(dt);if(this.pageFilm?.tick()){this.updatePageFilmMaps();this.dirty=true;}if(this.journeyChapter?.tick()){this.updatePageFilmMaps();this.dirty=true;}
   if(!document.hidden)this.updateReadingFrame(dt,false,turnTime);
   if(this.dirty){if(this.canCachePageFilm()){this.canvas.dataset.renderPath='film-cache';this.filmCompositor??=new PageFilmCompositor(this.renderer,this.blocks,{background:[this.table,this.contactShadow,this.ribbon],foreground:this.book.children.filter(o=>o!==this.ribbon),completionProgress:this.completionProgress});this.filmCompositor.render(this.scene,this.camera,this.filmMap.value);}else{this.canvas.dataset.renderPath='physical';this.renderer.render(this.scene,this.camera);}this.canvas.dataset.drawCalls=String(this.renderer.info.render.calls);this.canvas.dataset.triangles=String(this.renderer.info.render.triangles);this.canvas.dataset.textures=String(this.renderer.info.memory.textures);this.dirty=false;this.canvas.dataset.renderCount=String((Number(this.canvas.dataset.renderCount)||0)+1);if(this.hint&&this.hint.started===null&&!this.animation)this.hint.started=now;}
   this.frame=requestAnimationFrame(this.tick);

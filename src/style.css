@@ -125,7 +125,7 @@ html[data-cover-visible=true] .cover-heading{opacity:1}
 }
 .cover-heading .eyebrow span{color:var(--pt-gold);font-size:10px}
 .cover-heading h1{
-  margin:10px 0 10px;font:600 clamp(24px,2.3vw,31px)/1.45 var(--font-display);
+  margin:10px 0 10px;font:600 clamp(24px,2.3vw,31px)/1.45 var(--font-body);
   letter-spacing:.04em;color:var(--pt-ink);text-wrap:balance;
 }
 .cover-heading .cover-motto{
@@ -204,7 +204,7 @@ html[data-renderer=fallback] .rotation-arrows{display:none}
 .page-copy .printed-label,.page-copy .printed-heading{
   position:absolute;left:var(--printed-center,51.7578125%);width:88%;
   transform:translate(-50%,-50%);margin:0;
-  font-family:var(--font-display);font-style:normal;font-weight:400;letter-spacing:0;
+  font-family:var(--font-body);font-style:normal;font-weight:400;letter-spacing:0;
 }
 .page-copy .printed-label{top:var(--printed-label-top,39.34659%);font-size:clamp(14px,1.7vw,24px);line-height:1;color:#9a6a8c}
 .page-copy .printed-heading{top:var(--printed-heading-top,49.00568%);font-size:clamp(18px,3vw,42px);line-height:1.6;color:var(--pt-ink)}
@@ -424,7 +424,7 @@ html[data-renderer=fallback] [data-reading-portrait=true] .printed-heading{font-
 .castle-prologue{
   position:absolute;z-index:2;transform:translate(-50%,-50%);isolation:isolate;
   width:max-content;max-width:min(var(--verse-width,84%),27em);text-align:center;
-  pointer-events:none;color:#5a3552;font-family:var(--font-display);
+  pointer-events:none;color:#5a3552;font-family:var(--font-body);
 }
 .castle-prologue[hidden]{display:none}
 .castle-prologue::before{
@@ -448,38 +448,7 @@ html[data-renderer=fallback] [data-reading-portrait=true] .printed-heading{font-
   .workshop-object-hints{animation:workshop-object-glow 4.6s ease-in-out var(--hint-delay) infinite}
   @keyframes workshop-object-glow{0%,100%{opacity:.16}50%{opacity:1}}
 }
-.stage:has(.collection-layer:not([hidden])) .workshop-object-hints,
-.stage:has(.collection-layer:not([hidden])) .workshop-glow-prompt{visibility:hidden}
-
-/* Workshop arrival fading prompt ("跟著生活中的閃光") */
-.workshop-glow-prompt{
-  position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:6;
-  margin:0;padding:9px 22px;border-radius:999px;pointer-events:none;white-space:nowrap;
-  max-width:min(88vw,400px);text-align:center;
-  background:linear-gradient(180deg,rgba(255,253,254,.95),rgba(254,242,248,.92));
-  border:1.5px solid rgba(238,184,210,.9);
-  box-shadow:0 10px 26px rgba(164,86,124,.16),0 2px 8px rgba(244,218,138,.26),inset 0 0 0 3px rgba(255,255,255,.84);
-  color:var(--pt-ink);font:500 16px/1.35 var(--font-display);letter-spacing:.08em;
-}
-.workshop-glow-prompt[hidden],
-.workshop-glow-prompt[hidden]::before,
-.workshop-glow-prompt[hidden]::after{display:none}
-.workshop-glow-prompt::before,.workshop-glow-prompt::after{
-  content:"✦";content:"✦" / "";color:var(--pt-gold);font-size:11px;vertical-align:1px;
-}
-.workshop-glow-prompt::before{margin-right:8px}
-.workshop-glow-prompt::after{margin-left:8px}
-html[lang=en] .workshop-glow-prompt{font-size:15px;letter-spacing:.02em;font-style:italic}
-[data-reading-portrait=true] .workshop-glow-prompt{top:56px;padding:8px 18px;font-size:15px}
-@media (prefers-reduced-motion:no-preference){
-  .workshop-glow-prompt[data-state=showing]{animation:workshop-prompt-fade 6s ease-in-out var(--prompt-delay,0ms) forwards}
-  @keyframes workshop-prompt-fade{
-    0%{opacity:0;transform:translate(-50%,8px)}
-    14%{opacity:1;transform:translate(-50%,0)}
-    72%{opacity:1;transform:translate(-50%,0)}
-    100%{opacity:0;transform:translate(-50%,-4px)}
-  }
-}
+.stage:has(.collection-layer:not([hidden])) .workshop-object-hints{visibility:hidden}
 
 /* ============================================================================
    RESPONSIVE: Mobile Portrait & Narrow Screens

@@ -1,6 +1,7 @@
 import {collections, journal, labels, shelf} from '../content/workshop-collection.js';
 import {teacupCopy} from '../content/teacup-dress.js';
 import {bookBookmarkMarkup} from './book-bookmark.js';
+import {brightenBookTexture,clearBrightenedBookTextures,getBrightenedBookTexture} from './book-tone.js';
 import {paintGarment,preloadGarmentMesh,warmGarment} from './garment.js';
 import {objects} from './layout.js';
 import './collection-viewer.css';
@@ -18,6 +19,7 @@ const pendingDownloads=new Map();
 const journalVideos=new Map();
 let bookPreview;
 const asset=(name,ext)=>cached.get(original(name,ext))||original(name,ext);
+const bookAsset=name=>getBrightenedBookTexture(name)||asset(name);
 async function loadCollectionMedia(url,signal,priority='low'){
   if(signal.aborted||cached.has(url))return cached.get(url);
   if(!pendingDownloads.has(url)){
@@ -44,12 +46,15 @@ export function preloadCollectionEntry(kind,id,signal){
     // shelf stays compressed until the reader selects another book.
     if(bookPreview?.id!==item.id)bookPreview={id:item.id,images:new Map()};
     const preview=bookPreview;
-    for(const request of [cover,back])request?.then(url=>{
-      if(!url||signal.aborted||bookPreview!==preview||preview.images.has(url))return;
-      const image=new Image();
-      preview.images.set(url,image);
-      image.src=url;
-      return image.decode().catch(()=>preview.images.delete(url));
+    for(const [name,request] of [[item.texture,cover],[item.back,back]])request?.then(url=>{
+      if(!url||signal.aborted||bookPreview!==preview)return;
+      return brightenBookTexture(name,url).then(bright=>{
+        if(!bright||signal.aborted||bookPreview!==preview||preview.images.has(bright))return;
+        const image=new Image();
+        preview.images.set(bright,image);
+        image.src=bright;
+        return image.decode().catch(()=>preview.images.delete(bright));
+      });
     }).catch(()=>{/* The viewer can still use the cover URL directly. */});
     return;
   }
@@ -79,6 +84,7 @@ export async function warmCollections(signal){
     journalVideos.clear();
     for(const url of cached.values())URL.revokeObjectURL(url);
     cached.clear();
+    clearBrightenedBookTextures();
   },{once:true});
   const queue=new Set(),shelves=Object.entries(collections);
   const length=Math.max(...shelves.map(([,items])=>items.length));
@@ -356,9 +362,10 @@ export class CollectionViewer {
     const incoming=this.panel.querySelector('.collection-body');
     const current=this.items[this.index];
     const loads=[...incoming.querySelectorAll('img')].map(img=>img.decode());
-    const images=this.object.kind==='book'?[asset(current.texture),asset(current.back)]:
+    const images=this.object.kind==='book'?[bookAsset(current.texture),bookAsset(current.back)]:
       current.video?[asset(current.id+'-poster')]:[];
     for(const url of images){const img=new Image();img.src=url;loads.push(img.decode());}
+    if(this.object.kind==='book')loads.push(this.ensureBookBrightness(current,incoming));
     if(this.object.kind==='dress')loads.push(this.paintViews());
     await Promise.allSettled(loads);
     if(this.turn!==turn)return;
@@ -407,7 +414,9 @@ export class CollectionViewer {
     if(kind==='book'){
       const paper='<i class="paper-edge"></i>';
       const [yaw,pitch]=this.poses[index];
-      content='<div class="book-volume" aria-hidden="true" style="transform:rotateX('+pitch+'rad) rotateY('+yaw+'rad)"><div class="book-cover front" style="background-image:url('+asset(item.texture)+')"></div><div class="book-cover rear" style="background-image:url('+asset(item.back)+')"></div><i class="book-spine" style="background-image:url('+asset(item.back)+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i>'+bookBookmarkMarkup(item,index)+'</div>';
+      const frontUrl=bookAsset(item.texture), backUrl=bookAsset(item.back);
+      const brightReady=Boolean(getBrightenedBookTexture(item.texture)&&getBrightenedBookTexture(item.back));
+      content='<div class="book-volume" aria-hidden="true"'+(brightReady?' data-book-bright="true"':'')+' style="transform:rotateX('+pitch+'rad) rotateY('+yaw+'rad)"><div class="book-cover front" style="background-image:url('+frontUrl+')"></div><div class="book-cover rear" style="background-image:url('+backUrl+')"></div><i class="book-spine" style="background-image:url('+backUrl+')"></i>'+paper+'<i class="paper-top"></i><i class="paper-bottom"></i>'+bookBookmarkMarkup(item,index)+'</div>';
     }
     const starlight=kind==='dress'?'<span class="dress-starlight" aria-hidden="true"><i></i><i></i><i></i><i></i></span>':'';
     const arrow=(direction,label)=>`<button type="button" class="object-rotate" data-rotate="${direction}" aria-label="${label[t]}"><svg viewBox="0 0 64 72" aria-hidden="true"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19m-8-8 9 9-12 3"/></svg></button>`;
@@ -426,27 +435,46 @@ export class CollectionViewer {
     const nav='<div class="collection-pager">'+control(-1,-1)+'<output aria-live="polite" aria-atomic="true">'+this.counter()+'</output>'+control(1,1)+'</div>';
     let body;
     if(model){
-      const credit=kind==='book'||item.future?'':labels.model[t];
-      const attribution=credit?'<small>'+credit+'</small>':'';
       body='<div class="collection-views">'+this.view(item,0)+'</div>'+
-        '<div class="collection-note">'+(item.note?'<p>'+item.note[t]+'</p>':'')+'<div class="collection-meta">'+attribution+source(item.source,labels.original[t])+'</div></div>';
+        (item.note?'<div class="collection-note"><p>'+item.note[t]+'</p></div>':'');
     }else if(kind==='fabric'){
       body='<figure class="cloth-study"><div class="swatch-mount"><span class="swatch-pin" aria-hidden="true"></span><img src="'+asset(item.texture)+'" alt="'+item.name[t]+'"></div></figure>';
     }else{
       body='<div class="journal-spread"><figure class="journal-media">'+this.mediaMarkup(item)+'</figure><article class="journal-copy">'+this.storyMarkup(item)+'</article></div>';
     }
     const outfit=item.id==='dress-teacups'?'<button type="button" data-teacup-outfit '+(this.outfit?'hidden disabled':this.locked?'disabled':'')+'>'+teacupCopy[t].wear+'</button>':'';
-    const footAction=kind==='machine'?source(item.source,labels.original[t]):outfit;
+    const originalLink=kind!=='fabric'&&item.source?source(item.source,labels.original[t]):'';
     panel.dataset.collection=kind;
     panel.dataset.item=item.id;
-    panel.innerHTML='<div class="collection-head"><div><span class="collection-category"><span aria-hidden="true">✦</span>'+category+'</span><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div><button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9"/></svg></button></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+footAction+nav+'</div>';
+    panel.innerHTML='<div class="collection-head"><div><span class="collection-category"><span aria-hidden="true">✦</span>'+category+'</span><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div><button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9"/></svg></button></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+originalLink+outfit+nav+'</div>';
     if(!this.turn)this.playVisibleVideo();
     this.views=[...panel.querySelectorAll('[data-view]')];
     if(kind==='dress'){
       this.views.forEach(view=>this.observer.observe(view));
       this.queuePaint();
+    }else if(kind==='book'&&!this.turn){
+      this.ensureBookBrightness(item,panel.querySelector('.collection-body'));
     }
     if(focus)panel.querySelector('['+focus.name+'="'+CSS.escape(focus.value)+'"]')?.focus({preventScroll:true});
+  }
+  ensureBookBrightness(item,root){
+    if(!item||!root)return Promise.resolve();
+    const frontSrc=asset(item.texture), backSrc=asset(item.back);
+    return Promise.all([
+      brightenBookTexture(item.texture,frontSrc),
+      brightenBookTexture(item.back,backSrc),
+    ]).then(([frontUrl,backUrl])=>{
+      if(!root.isConnected||this.object?.kind!=='book'||this.items?.[this.index]?.id!==item.id)return;
+      const vol=root.querySelector('.book-volume');
+      if(!vol)return;
+      const front=vol.querySelector('.book-cover.front');
+      const rear=vol.querySelector('.book-cover.rear');
+      const spine=vol.querySelector('.book-spine');
+      if(front&&frontUrl)front.style.backgroundImage='url('+frontUrl+')';
+      if(rear&&backUrl)rear.style.backgroundImage='url('+backUrl+')';
+      if(spine&&backUrl)spine.style.backgroundImage='url('+backUrl+')';
+      vol.dataset.bookBright='true';
+    });
   }
   queuePaint(){
     if(this.frame||this.layer.hidden||!this.views?.length)return;
