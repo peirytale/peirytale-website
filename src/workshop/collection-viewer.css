@@ -152,19 +152,17 @@
   --rotation-ink:#854b72;
   isolation:isolate; overflow:hidden;
   background:
-    radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(110,58,96,.28),transparent),
-    repeating-linear-gradient(90deg,rgba(238,166,202,.17) 0 12px,transparent 12px 24px),
-    repeating-linear-gradient(0deg,rgba(246,216,144,.18) 0 12px,transparent 12px 24px),
-    radial-gradient(ellipse 68% 82% at 50% 42%,rgba(255,252,248,.52) 0%,transparent 76%),
-    linear-gradient(155deg,#fae4ef,#f3dce9 55%,#ecd5ea);
+    radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(136,70,108,.26),transparent),
+    repeating-linear-gradient(90deg,rgba(246,168,210,.26) 0 14px,transparent 14px 28px),
+    repeating-linear-gradient(0deg,rgba(246,168,210,.26) 0 14px,transparent 14px 28px),
+    #fff9fc;
 }
 .collection-panel[data-item=dress-teacups] .object-figure {
   background:
-    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(96,54,88,.28),transparent),
-    repeating-linear-gradient(90deg,rgba(226,154,192,.18) 0 12px,transparent 12px 24px),
-    repeating-linear-gradient(0deg,rgba(240,208,148,.17) 0 12px,transparent 12px 24px),
-    radial-gradient(ellipse 32% 70% at 50% 49%,rgba(182,126,164,.18),transparent),
-    linear-gradient(155deg,#f6d9e8,#ecd0e2 56%,#e0c4df);
+    radial-gradient(ellipse 22% 3% at 50% 93%,rgba(126,64,102,.28),transparent),
+    repeating-linear-gradient(90deg,rgba(242,154,200,.30) 0 14px,transparent 14px 28px),
+    repeating-linear-gradient(0deg,rgba(242,154,200,.30) 0 14px,transparent 14px 28px),
+    #fdf2f8;
 }
 .collection-panel[data-collection=dress] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
@@ -191,18 +189,18 @@
   to {opacity:.58;transform:scale(.76)}
 }
 
-/* PROP 2: Bookshelf — Woven Pastel Cloth Keepsake Stage */
+/* PROP 2: Bookshelf — Pure Pink Gingham Cloth Keepsake Stage */
 .collection-panel[data-collection=book] .object-figure {
   --rotation-ink:#536e9e;
   background:
-    radial-gradient(ellipse 32% 4.2% at 50% 93%,rgba(96,104,158,.20),transparent 96%),
-    repeating-linear-gradient(90deg,rgba(164,198,242,.16) 0 12px,transparent 12px 24px),
-    repeating-linear-gradient(0deg,rgba(246,184,212,.14) 0 12px,transparent 12px 24px),
-    linear-gradient(160deg,#f8fbff 0%,#eff5ff 56%,#faf1fa 100%);
+    radial-gradient(ellipse 32% 4.2% at 50% 93%,rgba(148,86,120,.20),transparent 96%),
+    repeating-linear-gradient(90deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
+    repeating-linear-gradient(0deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
+    #fffefe;
 }
 .collection-panel[data-collection=book] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
-  border:1px dashed rgba(155,192,240,.78); border-radius:13px;
+  border:1px dashed rgba(236,166,200,.78); border-radius:13px;
 }
 .collection-panel[data-collection=book] .object-turntable {
   height:clamp(245px,44svh,390px);
@@ -350,7 +348,7 @@
 .post-seal {color:#ea93ba; font-size:11px}
 .post-arrow {font-size:15px; line-height:1; opacity:.8}
 
-/* PROP 3: Fabric Swatch Binder Card — Pink & Butter Yellow Macaron Gingham */
+/* PROP 3: Fabric Swatch Binder Card — Pure Pink Macaron Gingham */
 .cloth-study {
   --swatch-size:clamp(118px,41svh,348px);
   display:grid; place-items:center;
@@ -358,9 +356,9 @@
   border-radius:20px;
   border:1.5px solid #f0c0d7;
   background:
-    repeating-linear-gradient(90deg,rgba(246,184,212,.14) 0 12px,transparent 12px 24px),
-    repeating-linear-gradient(0deg,rgba(248,224,146,.16) 0 12px,transparent 12px 24px),
-    linear-gradient(160deg,#fff7fb,#fffaf0);
+    repeating-linear-gradient(90deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
+    repeating-linear-gradient(0deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
+    #fffefe;
 }
 .swatch-mount {
   position:relative; width:min(100%,calc(var(--swatch-size) + 22px));
@@ -390,8 +388,8 @@
   aspect-ratio:1; object-fit:cover; border-radius:4px;
   filter:brightness(1.15) contrast(1.03) saturate(1.08);
 }
-/* Adaptive sunlit lift for dimmer cloth swatches so they stay vivid against the bright macaron mount */
-.collection-panel:is(
+/* Adaptive sunlit lift scoped per panel/outgoing body so turning pages never shifts the outgoing swatch's color */
+:is(.collection-panel,.collection-outgoing):is(
   [data-item=fabric-navy],
   [data-item=fabric-stationery],
   [data-item=fabric-paper-pieces],
@@ -400,21 +398,21 @@
   [data-item=fabric-berry-windows],
   [data-item=fabric-red-quilt],
   [data-item=fabric-tea-blue]
-) .cloth-study img {
+) > .collection-body .cloth-study img {
   filter:brightness(1.24) contrast(1.04) saturate(1.12);
 }
-.collection-panel:is([data-item=fabric-berry-blue],[data-item=fabric-chess]) .cloth-study img {
+:is(.collection-panel,.collection-outgoing):is([data-item=fabric-berry-blue],[data-item=fabric-chess]) > .collection-body .cloth-study img {
   filter:brightness(1.36) contrast(1.06) saturate(1.14);
 }
-.collection-panel[data-item=fabric-black-gingham] .cloth-study img {
+:is(.collection-panel,.collection-outgoing)[data-item=fabric-black-gingham] > .collection-body .cloth-study img {
   filter:brightness(1.30) contrast(1.06) saturate(1.02);
 }
-.collection-panel:is(
+:is(.collection-panel,.collection-outgoing):is(
   [data-item=fabric-cats],
   [data-item=fabric-pink-gingham],
   [data-item=fabric-blue-filigree],
   [data-item=tea-cloth]
-) .cloth-study img {
+) > .collection-body .cloth-study img {
   filter:brightness(1.08) contrast(1.02) saturate(1.05);
 }
 

@@ -5,6 +5,7 @@ export const chapterIntroTiming={
  fadeIn:500,
  hold:1350,
  castleHold:2700,
+ workshopHold:2400,
  fadeOut:550,
  // Castle verse ("將心中的喜愛化為現實") fades in after 1 / prologue lingers,
  // still completing before 1 / prologue begins fading out.
@@ -16,7 +17,9 @@ export const chapterIntroTiming={
 export const chapterIntroDuration=
  chapterIntroTiming.fadeIn+chapterIntroTiming.hold+chapterIntroTiming.fadeOut;
 export const chapterIntroHoldFor=chapterId=>
- chapterId==='castle'?chapterIntroTiming.castleHold:chapterIntroTiming.hold;
+ chapterId==='castle'?chapterIntroTiming.castleHold
+  :chapterId==='workshop'?chapterIntroTiming.workshopHold
+  :chapterIntroTiming.hold;
 export const chapterIntroDurationFor=chapterId=>
  chapterIntroTiming.fadeIn+chapterIntroHoldFor(chapterId)+chapterIntroTiming.fadeOut;
 

@@ -331,6 +331,8 @@ export class CollectionViewer {
       width:body.offsetWidth+'px',height:body.offsetHeight+'px'});
     const figure=body.querySelector('.object-figure');
     if(figure)figure.style.background=getComputedStyle(figure).background;
+    const swatchImg=body.querySelector('.cloth-study img');
+    if(swatchImg)swatchImg.style.filter=getComputedStyle(swatchImg).filter;
     body.querySelector('video')?.pause();
     const scroll=body.scrollTop;
     const focusWasInBody=body.contains(document.activeElement);

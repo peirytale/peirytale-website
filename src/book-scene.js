@@ -3,6 +3,7 @@ import {PageFilmCompositor} from './page-film/compositor.js';
 import {decodePageFilm,completionShader} from './page-film/shader.js';
 import {completionEffect} from './content/page-film.js';
 import {copy,pageTypography,pageTextRows,pageStackAmount,pageHint} from './content/book.js';
+import {drawBrandWordmark} from './content/brand-wordmark.js';
 import {followReadingFrame,isPortraitBook,overviewFrame,readingFrame,readingZoomDuration,zoomReadingFrame} from './reading-frame.js';
 import {ClothCase,FRONT_BOARD_THICKNESS} from './cloth-case.js';
 import {createBookMarker,markerAttachment,createSpineBacking,updateSpineBacking} from './book-marker.js';
@@ -167,8 +168,12 @@ export class BookScene{
    const {label,lines}=pageTextRows(page),layout=pageTypography.layout,size=this.mobile?'mobile':'desktop';
    const headingSize=(lang==='en'?pageTypography.englishHeading:pageTypography.heading)[size];
    c.textAlign='center';c.textBaseline='middle';
-   c.fillStyle=layout.labelColor;c.font=`${pageTypography.weight} ${pageTypography.label[size]}px ${pageTypography.family}`;
-   c.fillText(label,layout.x,layout.labelY,layout.maxWidth);
+   if(page.id==='title-page'){
+    drawBrandWordmark(c,layout.x,layout.labelY-4,this.mobile?420:390,layout.labelColor);
+   }else{
+    c.fillStyle=layout.labelColor;c.font=`${pageTypography.weight} ${pageTypography.label[size]}px ${pageTypography.family}`;
+    c.fillText(label,layout.x,layout.labelY,layout.maxWidth);
+   }
    c.fillStyle=layout.headingColor;c.font=`${pageTypography.weight} ${headingSize}px ${pageTypography.family}`;
    lines.forEach((line,i)=>c.fillText(line,layout.x,layout.headingY+i*layout.lineHeight,layout.maxWidth));
   }

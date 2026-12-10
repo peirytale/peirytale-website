@@ -14,7 +14,7 @@ const smooth=x=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10);};
 export class WorkshopActor{
  constructor(workshop,atlas,flow,onState=()=>{},guide){
   this.workshop=workshop;this.onState=onState;this.position=[...config.rest];this.footPoints=footPoints;
-  this.state='hidden';this.wearDress=false;this.change=null;this.row=6;this.angle=-Math.PI/2;this.frame=0;this.nextFrame=0;this.poseMix=0;
+  this.state='hidden';this.wearDress=false;this.pendingEntryOutfit=false;this.change=null;this.row=6;this.angle=-Math.PI/2;this.frame=0;this.nextFrame=0;this.poseMix=0;
   this.elapsed=0;this.target=null;this.quiet=false;this.manual=false;this.disposed=false;this.carryPhase=null;this.carryWeight=null;this.gaitPhase=0;this.gaitWeight=0;this.guide=guide;
   // Own GPU views while sharing the existing, already downloaded CPU atlases.
   this.atlas=atlas.clone();this.flow=flow.clone();this.silhouette=null;
@@ -73,14 +73,22 @@ export class WorkshopActor{
  }
  getPosition(){return [...this.position];}
  setState(state){if(this.state===state)return;this.state=state;this.onState();}
- enter(quiet=false){
-  this.cancelRequest();this.wearDress=false;this.change=null;this.updateOutfitLight(0);this.carryPhase=null;this.carryWeight=null;this.gaitPhase=0;this.quiet=quiet;this.manual=false;this.target=null;this.angle=-Math.PI/2;this.row=6;this.group.visible=true;
+ enter(quiet=false,{deferOutfit=false}={}){
+  this.cancelRequest();this.wearDress=false;this.pendingEntryOutfit=Boolean(!quiet&&deferOutfit);this.change=null;this.updateOutfitLight(0);this.carryPhase=null;this.carryWeight=null;this.gaitPhase=0;this.quiet=quiet;this.manual=false;this.target=null;this.angle=-Math.PI/2;this.row=6;this.group.visible=true;
   this.position=[...config.entryStart];this.elapsed=0;
   this.motion=this.planGait(makeMotion([config.entryStart,config.rest],{entry:true,duration:config.entryDuration}),0,1);
   this.setState('entering');
   if(quiet)this.completeMotion();else this.updateFrame();
  }
- setQuiet(quiet){this.quiet=quiet;if(!quiet)return;if(this.motion)this.completeMotion();this.advanceOutfit(0);}
+ triggerPendingOutfit(){
+  if(!this.pendingEntryOutfit)return false;
+  this.pendingEntryOutfit=false;
+  if(this.state!=='entering'&&this.state!=='hidden'&&!this.wearDress&&!this.change){
+   return this.changeOutfit(true);
+  }
+  return false;
+ }
+ setQuiet(quiet){this.quiet=quiet;if(!quiet)return;this.pendingEntryOutfit=false;if(this.motion)this.completeMotion();else if(this.state==='idle'&&!this.wearDress&&!this.change)this.changeOutfit(true);this.advanceOutfit(0);}
  moveTo(plan,{signal}={}){
   if(this.disposed||signal?.aborted)return Promise.reject(abortError());
   this.cancelRequest();
@@ -140,7 +148,7 @@ export class WorkshopActor{
    this.angle=this.row*Math.PI/4;
   }
   this.setState('idle');this.updateFrame();
-  if(entry){this.changeOutfit(true);if(this.request)this.startRequest();}
+  if(entry){if(!this.pendingEntryOutfit)this.changeOutfit(true);if(this.request)this.startRequest();}
   else if(this.request){const request=this.request;this.request=null;request.signal?.removeEventListener('abort',request.abort);request.resolve();}
  }
  tick(dt,quiet=false){
@@ -208,13 +216,14 @@ export class WorkshopActor{
  settleInPlace(){
   this.cancelRequest();
   if(this.motion)this.completeMotion();
+  if(this.pendingEntryOutfit){this.pendingEntryOutfit=false;this.wearDress=true;}
   if(this.change){this.wearDress=this.change.wear;this.change=null;this.updateOutfitLight(0);}
   this.carryPhase=null;this.carryWeight=null;this.manual=false;this.target=null;
   this.group.visible=true;
   this.setState('idle');
   this.updateFrame();
  }
- stop(){this.cancelRequest();this.change=null;this.updateOutfitLight(0);this.motion=null;this.carryPhase=null;this.carryWeight=null;this.manual=false;this.group.visible=false;this.target=null;this.setState('hidden');this.workshop.dirty=true;}
+ stop(){this.cancelRequest();this.pendingEntryOutfit=false;this.change=null;this.updateOutfitLight(0);this.motion=null;this.carryPhase=null;this.carryWeight=null;this.manual=false;this.group.visible=false;this.target=null;this.setState('hidden');this.workshop.dirty=true;}
  releaseGPU(){if(!this.workshop.renderer.getContext().isContextLost())return;this.atlas.dispose();this.flow.dispose();this.silhouette?.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}
  restore(){this.atlas.needsUpdate=true;this.flow.needsUpdate=true;if(this.silhouette)this.silhouette.needsUpdate=true;this.updateFrame();}
  dispose(){if(this.disposed)return;this.stop();this.disposed=true;this.detach();this.atlas.dispose();this.flow.dispose();this.silhouette?.dispose();this.geometry.dispose();this.shadowGeometry.dispose();this.material.dispose();this.shadowMaterial.dispose();this.outfitMaterial.dispose();}

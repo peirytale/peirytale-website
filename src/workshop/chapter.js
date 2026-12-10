@@ -134,11 +134,19 @@ export class WorkshopChapter{
  startIntro(){
   if(this.visitedOnce){this.resumeVisited();return;}
   if(this.quiet){this.enter();return;}
-  this.mode='intro';this.time=0;this.last=null;this.adventure.setActive(false,this.quiet);this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();this.onIntro?.();
+  // Enter simultaneously while "2 / departure" + "推開門扉，朝心裡的光出發" linger,
+  // deferring the teacup-dress outfit change until the intro text has completely vanished.
+  this.directRequested=false;this.mode='intro';this.time=0;this.last=null;this.hintStartedAt=null;
+  this.adventure.setActive(false,this.quiet);
+  this.actor.enter(false,{deferOutfit:true});
+  this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();this.onIntro?.();
  }
  beginWorkshopReveal(){
   if(this.mode!=='intro')return;
-  this.enter();
+  this.visitedOnce=true;this.mode='workshop';this.time=0;this.hintStartedAt=null;
+  this.adventure.setActive(false,this.quiet);
+  this.actor.triggerPendingOutfit();
+  this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();
  }
  enter(){
   this.visitedOnce=true;this.directRequested=false;this.mode='workshop';this.time=0;this.hintStartedAt=null;this.adventure.setActive(false,this.quiet);this.actor.enter(this.quiet);this.workshop.dirty=true;this.workshop.draw();this.emit();this.onFrame();
@@ -163,13 +171,14 @@ export class WorkshopChapter{
    if(p>=1)this.startIntro();
    return true;
   }
-  if(this.mode==='intro')return false;
-  if(this.mode!=='workshop')return false;
-  // Match the castle guide's wall-clock travel even on a slow renderer. The
-  // shared active/visibility gate above already resets time during real pauses.
-  const actorChanged=this.actor.tick(elapsed,this.quiet);
-  this.syncHints();
-  return this.workshop.draw()||actorChanged;
+  if(this.mode==='intro'||this.mode==='workshop'){
+   // Match the castle guide's wall-clock travel even on a slow renderer. The
+   // shared active/visibility gate above already resets time during real pauses.
+   const actorChanged=this.actor.tick(elapsed,this.quiet);
+   this.syncHints();
+   return this.workshop.draw()||actorChanged;
+  }
+  return false;
  }
  blendWeights(goldWeight,roomWeight){const r=this.adventure.renderer,previous=r.getRenderTarget(),auto=r.autoClear;this.material.uniforms.gold.value=this.adventure.texture;this.material.uniforms.room.value=this.workshop.texture;this.material.uniforms.goldWeight.value=goldWeight;this.material.uniforms.roomWeight.value=roomWeight;try{r.autoClear=true;r.setRenderTarget(this.target);r.render(this.scene,this.camera);}finally{r.setRenderTarget(previous);r.autoClear=auto;}this.onFrame();}
  emit(){if(this.disposed)return;this.syncHints();const state={mode:this.mode,directRequested:Boolean(this.directRequested),loading:this.preparing,error:this.error,waiting:this.adventure.state==='lit'&&this.mode==='castle',selected:this.workshop.selected,actorState:this.actor?.state||'hidden',actorTarget:this.actor?.target||null,dressed:Boolean(this.actor?.wearDress),changing:Boolean(this.actor?.change),hintsRemaining:this.activeHintGroups.length},key=JSON.stringify(state);if(key===this.emission)return;this.emission=key;this.onState(state);}
