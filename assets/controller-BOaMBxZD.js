@@ -1,4 +1,4 @@
-import{S as Ge,O as tt,W as st,L as ae,N as ge,g as Be,P as ye,a as We,e as at,M as Ye,G as rt,h as ot,F as it,i as Xe,j as se,C as nt,b as lt,k as S,c as Re,d as oe,V as ct,f as te,T as ht}from"./book-DXHtfK5R.js";import{g as ut,l as _e}from"./proportions-CtUD8Yfu.js";import{p as dt,r as pt,t as mt}from"./route-BeSreZq1.js";import{f as be,g as Y,a as Ne,b as gt,t as ft}from"./travel-BEbd-QA-.js";import{r as ce}from"./regions-B4OOdhsX.js";const vt=`
+import{S as Ge,O as tt,W as st,L as ae,N as ge,g as Be,P as ye,a as We,e as at,M as Ye,G as rt,h as ot,F as it,i as Xe,j as se,C as nt,b as lt,k as S,c as Re,d as oe,V as ct,f as te,T as ht}from"./book-BPyhrli9.js";import{g as ut,l as _e}from"./proportions-CtUD8Yfu.js";import{p as dt,r as pt,t as mt}from"./route-BeSreZq1.js";import{f as be,g as Y,a as Ne,b as gt,t as ft}from"./travel-BEbd-QA-.js";import{r as ce}from"./regions-B4OOdhsX.js";const vt=`
 float shaft(vec2 v,vec2 direction,float spread){
  float along=dot(v,direction),across=dot(v,vec2(-direction.y,direction.x));
  float width=7.+max(0.,along)*spread;
