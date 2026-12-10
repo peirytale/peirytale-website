@@ -145,17 +145,76 @@ html[lang="en"] .journey-glass-head h3{letter-spacing:.01em}
   border-color:rgba(238,186,160,.86);
 }
 
-/* Portrait mobile adjustments */
-[data-reading-portrait="true"] .journey-glass-panel{
+/* Portrait mobile close-up adjustments (stacked groups inside tall close-up viewport) */
+[data-reading-portrait="true"]:not([data-reading-overview="true"]) .journey-glass-panel{
   top:63%;
   width:min(calc(100% - 20px),356px);
   padding:9px 12px 10px;border-radius:22px;
 }
-[data-reading-portrait="true"] .journey-glass-groups{
+[data-reading-portrait="true"]:not([data-reading-overview="true"]) .journey-glass-groups{
   grid-template-columns:1fr;gap:7px;
 }
-[data-reading-portrait="true"] .journey-glass-group{
+[data-reading-portrait="true"]:not([data-reading-overview="true"]) .journey-glass-group{
   padding:6px 10px 8px;
 }
-[data-reading-portrait="true"] .brand-logo{width:36px;height:36px}
-[data-reading-portrait="true"] .brand-logo-myship{width:auto;height:28px;max-width:158px}
+[data-reading-portrait="true"]:not([data-reading-overview="true"]) .brand-logo{width:36px;height:36px}
+[data-reading-portrait="true"]:not([data-reading-overview="true"]) .brand-logo-myship{width:auto;height:28px;max-width:158px}
+
+/* Portrait mobile full-book overview ("看整本書"): scale glass panel proportionally inside the full spread */
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-glass-panel{
+  top:61%;
+  width:min(88%,536px);
+  padding:clamp(5px,calc(var(--spread-h) * 0.024),10px) clamp(6px,calc(var(--spread-w) * 0.023),14px) clamp(6px,calc(var(--spread-h) * 0.028),12px);
+  border-radius:clamp(12px,calc(var(--spread-w) * 0.042),24px);
+  border-width:1px;
+  box-shadow:
+    0 8px 18px rgba(154,82,118,.16),
+    inset 0 1px 0 rgba(255,255,255,.88);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-glass-head{
+  gap:1px;margin-bottom:clamp(3px,calc(var(--spread-h) * 0.016),8px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-bow{
+  width:clamp(18px,calc(var(--spread-w) * 0.062),38px);
+  height:clamp(10px,calc(var(--spread-w) * 0.032),20px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-glass-head h3{
+  font-size:clamp(9px,calc(var(--spread-w) * 0.031),17.5px);
+  line-height:1.25;letter-spacing:.03em;
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-glass-groups{
+  grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);
+  gap:clamp(4px,calc(var(--spread-w) * 0.016),10px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-glass-group{
+  padding:clamp(4px,calc(var(--spread-h) * 0.018),7px) clamp(4px,calc(var(--spread-w) * 0.016),10px) clamp(4px,calc(var(--spread-h) * 0.022),9px);
+  border-radius:clamp(9px,calc(var(--spread-w) * 0.032),18px);
+  border-width:1px;
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-page-tag{
+  font-size:clamp(7.5px,calc(var(--spread-w) * 0.025),11.5px);
+  padding:1px clamp(5px,calc(var(--spread-w) * 0.018),10px);
+  margin-bottom:clamp(3px,calc(var(--spread-h) * 0.015),6px);
+  letter-spacing:.03em;
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-brand-row{
+  gap:clamp(4px,calc(var(--spread-w) * 0.015),10px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-brand-link{
+  padding:clamp(3px,calc(var(--spread-w) * 0.011),7px);
+  border-radius:clamp(7px,calc(var(--spread-w) * 0.025),16px);
+  border-width:1px;
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-brand-row-shop .journey-brand-link{
+  padding:clamp(4px,calc(var(--spread-h) * 0.022),9px) clamp(6px,calc(var(--spread-w) * 0.022),14px);
+  border-radius:clamp(8px,calc(var(--spread-w) * 0.028),18px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .brand-logo{
+  width:clamp(19px,calc(var(--spread-w) * 0.064),36px);
+  height:clamp(19px,calc(var(--spread-w) * 0.064),36px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .brand-logo-myship{
+  width:auto;
+  height:clamp(15px,calc(var(--spread-w) * 0.052),30px);
+  max-width:clamp(74px,calc(var(--spread-w) * 0.25),142px);
+}

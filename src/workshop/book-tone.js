@@ -50,8 +50,11 @@ export function brightenBookTexture(name, sourceUrl) {
     img.decoding = 'async';
     img.onload = () => {
       try {
-        const w = img.naturalWidth, h = img.naturalHeight;
-        if (!w || !h) return resolve(sourceUrl);
+        const nw = img.naturalWidth, nh = img.naturalHeight;
+        if (!nw || !nh) return resolve(sourceUrl);
+        const scale = Math.min(1, 720 / Math.max(nw, nh));
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
@@ -65,7 +68,9 @@ export function brightenBookTexture(name, sourceUrl) {
           if (!blob) return resolve(sourceUrl);
           const url = URL.createObjectURL(blob);
           cache.set(name, url);
-          resolve(url);
+          const decoded = new Image();
+          decoded.src = url;
+          decoded.decode().catch(() => {}).finally(() => resolve(url));
         }, 'image/jpeg', 0.94);
       } catch {
         resolve(sourceUrl);

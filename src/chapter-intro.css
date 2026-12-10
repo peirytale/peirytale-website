@@ -78,3 +78,16 @@ html[lang="en"] [data-reading-portrait="true"] .chapter-intro-heading,
 html[lang="en"] [data-reading-portrait="true"] .journey-sky-title{
   font-size:clamp(14px,calc(var(--spread-w) * 0.048),21px);
 }
+/* Full-book overview on portrait phones scales sky lettering proportionally with the smaller spread */
+[data-reading-portrait="true"][data-reading-overview="true"] .chapter-intro-label,
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-sky-label{
+  font-size:clamp(10px,calc(var(--spread-w) * 0.036),16px);
+}
+[data-reading-portrait="true"][data-reading-overview="true"] .chapter-intro-heading,
+[data-reading-portrait="true"][data-reading-overview="true"] .journey-sky-title{
+  font-size:clamp(12px,calc(var(--spread-w) * 0.044),20px);
+}
+html[lang="en"] [data-reading-portrait="true"][data-reading-overview="true"] .chapter-intro-heading,
+html[lang="en"] [data-reading-portrait="true"][data-reading-overview="true"] .journey-sky-title{
+  font-size:clamp(10px,calc(var(--spread-w) * 0.036),17px);
+}

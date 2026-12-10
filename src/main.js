@@ -57,6 +57,8 @@ let readerOverview=false,readingCenter=null,readingLayout;
 const textSpread=page=>page===TITLE_PAGE;
 function getReadingView(portrait){
  if((stage.dataset.readingPortrait==='true')!==portrait)stage.dataset.readingPortrait=String(portrait);
+ const overview=Boolean(portrait&&readerOverview);
+ if((stage.dataset.readingOverview==='true')!==overview)stage.dataset.readingOverview=String(overview);
  const actor=chapter?.mode==='workshop'?chapter.actor:null;
  const workshopEntered=!scene||actor?.state==='idle'||actor?.state==='moving';
  let chapterView=null;

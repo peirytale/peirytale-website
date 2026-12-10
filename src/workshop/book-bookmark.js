@@ -57,9 +57,11 @@ function silverHeartEdgeSvg() {
     `</svg>`;
 }
 
+let bookmarkRenderSeq = 0;
+
 export function bookBookmarkMarkup(item, index = 0) {
   const palette = item?.marker || DEFAULT_MARKER;
-  const uid = `bm-${(item?.id || 'book').replace(/[^a-z0-9_-]/gi, '')}-${index}`;
+  const uid = `bm-${(item?.id || 'book').replace(/[^a-z0-9_-]/gi, '')}-${index}-${++bookmarkRenderSeq}`;
   const ribbon = palette.ribbon || DEFAULT_MARKER.ribbon;
   const shade = palette.ribbonShade || DEFAULT_MARKER.ribbonShade;
   const [beadA, beadB] = palette.beads || DEFAULT_MARKER.beads;

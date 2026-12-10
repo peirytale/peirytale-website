@@ -122,6 +122,10 @@ export async function warmCollections(signal){
         for(const item of collections.dress){
           if(!item.future&&original(item.texture)===url)warmGarment(item.id,local).catch(console.warn);
         }
+        for(const item of collections.book){
+          if(original(item.texture)===url)brightenBookTexture(item.texture,local).catch(()=>{});
+          if(item.back&&original(item.back)===url)brightenBookTexture(item.back,local).catch(()=>{});
+        }
       }catch{/* The original URL remains available on demand. */}
     }
   }
@@ -331,8 +335,10 @@ export class CollectionViewer {
     const scroll=body.scrollTop;
     const focusWasInBody=body.contains(document.activeElement);
     // Retain the actual painted canvas or video frame until the incoming media is ready.
+    // Preserve SVG paint-server IDs (<linearGradient>/<radialGradient>) so outgoing
+    // heart-metal bookmarks never lose their metallic or bead gradients mid-turn.
     outgoing.append(body);
-    body.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+    body.querySelectorAll('[id]').forEach(el=>{if(!el.closest('svg'))el.removeAttribute('id');});
     const turn=this.turn={outgoing,queued:0,animations:[]};
     this.index=(this.index+delta%this.items.length+this.items.length)%this.items.length;
     this.poses=this.initialPoses();
@@ -359,7 +365,7 @@ export class CollectionViewer {
     this.panel.querySelector('output').append(previousCount);
     turn.previousCount=previousCount;
     body.scrollTop=scroll;
-    const incoming=this.panel.querySelector('.collection-body');
+    const incoming=this.panel.querySelector(':scope > .collection-body');
     const current=this.items[this.index];
     const loads=[...incoming.querySelectorAll('img')].map(img=>img.decode());
     const images=this.object.kind==='book'?[bookAsset(current.texture),bookAsset(current.back)]:
