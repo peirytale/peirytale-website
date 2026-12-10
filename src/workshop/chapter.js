@@ -3,14 +3,14 @@ import {idle} from '../idle.js';
 import {room} from './layout.js';
 import {WorkshopScene} from './scene.js';
 import {WorkshopActor} from './actor.js';
-import {glowCycle} from './object-hints.js';
+import {glowCycle,glowGroups,toGlowGroup} from './object-hints.js';
 // Owns the scene handoff; the castle's film, captured pixels and clocks retain
 // their existing contracts. All output remains ink on the actual book surfaces.
 export class WorkshopChapter{
  constructor(adventure,loader,onState=()=>{},onFrame=()=>{}){
   this.adventure=adventure;this.onState=onState;this.onFrame=onFrame;this.complete=true;this.mode='castle';this.time=0;this.active=false;this.last=null;
   this.workshop=new WorkshopScene(adventure.renderer,loader,onFrame);this.target=adventure.target.clone();this.target.depthBuffer=false;
-  this.hintStartedAt=null;this.hintsSuppressed=true;
+  this.hintStartedAt=null;this.hintsSuppressed=true;this.visitedHints=new Set();
   this.actor=new WorkshopActor(this.workshop,adventure.atlas,adventure.flow,()=>this.emit(),adventure.guide);
   this.geometry=new THREE.PlaneGeometry(2,2);this.scene=new THREE.Scene();this.camera=new THREE.Camera();this.material=new THREE.ShaderMaterial({uniforms:{gold:{value:adventure.texture},room:{value:this.workshop.texture},reveal:{value:0}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform sampler2D gold,room;uniform float reveal;varying vec2 p;void main(){float t=reveal*reveal*(3.-2.*reveal);gl_FragColor=vec4(mix(texture2D(gold,p).rgb,texture2D(room,p).rgb,t),1.);}',depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.scene.add(new THREE.Mesh(this.geometry,this.material));
  }
@@ -58,10 +58,25 @@ export class WorkshopChapter{
   }
  }
  setActive(active,quiet=false){this.active=active;this.quiet=quiet;this.last=null;this.actor.setQuiet(quiet);this.adventure.setActive(active&&(this.mode==='castle'||this.mode==='returning'),quiet);if(quiet&&this.mode==='revealing')this.enter();this.emit();}
+ get activeHintGroups(){
+  return glowGroups.filter(group=>!this.visitedHints.has(group));
+ }
+ hasRemainingHints(){
+  return this.visitedHints.size<glowGroups.length;
+ }
+ markHintVisited(kindOrGroup){
+  const group=toGlowGroup(kindOrGroup);
+  if(!group||this.visitedHints.has(group))return false;
+  this.visitedHints.add(group);
+  this.workshop.setActiveHintGroups(this.activeHintGroups);
+  this.syncHints();
+  return true;
+ }
  syncHints(now=performance.now()){
-  if(this.mode!=='workshop')this.hintStartedAt=null;
+  const remaining=this.hasRemainingHints();
+  if(this.mode!=='workshop'||!remaining)this.hintStartedAt=null;
   else if(this.actor.wearDress&&!this.actor.change)this.hintStartedAt??=now;
-  const opacity=this.hintStartedAt===null||this.hintsSuppressed?0:
+  const opacity=this.hintStartedAt===null||this.hintsSuppressed||!remaining?0:
    this.quiet ? .78 : .16+.84*Math.sin(Math.PI*(now-this.hintStartedAt)/glowCycle)**2;
   this.workshop.setHintOpacity(opacity);
  }

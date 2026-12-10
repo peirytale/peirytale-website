@@ -32,6 +32,7 @@ export class WorkshopUI{
     origin={x:bounds.left+bounds.width/2,y:bounds.top+bounds.height/2};
    }
    this.viewer.open(data,this.lang(),c.actor.wearDress,Boolean(c.actor.change),origin);
+   c.markHintVisited(data.kind);
    this.announce(workshopCopy[this.lang()].arrived+data.label[this.lang()]);this.render();
   };
   // Let the character's final WebGL frame submit before building the panel.
@@ -75,7 +76,15 @@ export class WorkshopUI{
   else c.setHintsSuppressed(true);
  }
  triggerGlowPrompt(){
-  if(!this.glowPrompt||this.chapter.hintStartedAt===null||this.promptEntry===this.chapter.hintStartedAt)return;
+  if(!this.glowPrompt)return;
+  if(!this.chapter.hasRemainingHints()){
+   clearTimeout(this.promptTimer);
+   this.promptTimer=null;
+   this.glowPrompt.hidden=true;
+   this.glowPrompt.dataset.state='done';
+   return;
+  }
+  if(this.chapter.hintStartedAt===null||this.promptEntry===this.chapter.hintStartedAt)return;
   this.promptEntry=this.chapter.hintStartedAt;
   this.promptStartedAt=performance.now();
   const el=this.glowPrompt;
@@ -121,7 +130,7 @@ export class WorkshopUI{
   this.hitPlane=this.root.querySelector('.workshop-hit-plane');
   this.guideHit=this.hitPlane.querySelector('[data-guide-outfit]');
   this.glowPrompt=this.root.querySelector('[data-glow-prompt]');
-  const samePromptEntry=this.chapter.hintStartedAt!==null&&this.promptEntry===this.chapter.hintStartedAt;
+  const samePromptEntry=this.chapter.hintStartedAt!==null&&this.chapter.hasRemainingHints()&&this.promptEntry===this.chapter.hintStartedAt;
   if(previousPromptState==='showing'&&samePromptEntry){
    const elapsed=Math.max(0,performance.now()-(this.promptStartedAt||performance.now()));
    this.glowPrompt.style.setProperty('--prompt-delay',`-${elapsed}ms`);

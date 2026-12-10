@@ -43,6 +43,25 @@ function smoothLoop(sourcePoints){
 }
 
 export const glowCycle=4600;
+export const glowGroups=Object.keys(contours);
+export const kindToGlowGroup={dress:'dresses',machine:'machine',book:'bookshelf',fabric:'fabrics'};
+
+export function toGlowGroup(kindOrGroup){
+ if(Object.hasOwn(contours,kindOrGroup))return kindOrGroup;
+ return kindToGlowGroup[kindOrGroup]||null;
+}
+
+export function glowGroupBounds(groupId){
+ const [width,height]=room.size;
+ const pts=contours[groupId].map(toPage);
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ const pad=96;
+ const x=Math.max(0,Math.floor(Math.min(...xs)-pad));
+ const y=Math.max(0,Math.floor(Math.min(...ys)-pad));
+ const right=Math.min(width,Math.ceil(Math.max(...xs)+pad));
+ const bottom=Math.min(height,Math.ceil(Math.max(...ys)+pad));
+ return {x,y,width:right-x,height:bottom-y};
+}
 
 function auraFilters(id){
  // Pure feathered Gaussian blur filters (no hard operator="out" clip) so
@@ -59,8 +78,9 @@ function auraFilters(id){
   </filter>`;
 }
 
-function groups(id){
- return Object.entries(contours).map(([groupId,points])=>{
+function groups(id,activeGroups=glowGroups){
+ const active=new Set(activeGroups);
+ return Object.entries(contours).filter(([groupId])=>active.has(groupId)).map(([groupId,points])=>{
   const d=smoothLoop(points);
   return `<g data-glow-group="${groupId}">
    <path d="${d}" fill="none" stroke="#ffcf48" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" opacity=".80" filter="url(#${id}-outer)"/>
@@ -70,21 +90,40 @@ function groups(id){
  }).join('');
 }
 
-export function objectGlowSvg(id,phase=0){
+export function objectGlowSvg(id,phase=0,activeGroups=glowGroups){
+ const activeSet=new Set(activeGroups);
+ const active=glowGroups.filter(groupId=>activeSet.has(groupId));
+ if(!active.length)return '';
  const [width,height]=room.size;
- return `<svg xmlns="http://www.w3.org/2000/svg" class="workshop-object-hints" style="--hint-delay:-${phase}ms" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs>${auraFilters(id)}</defs>${groups(id)}</svg>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" class="workshop-object-hints" style="--hint-delay:-${phase}ms" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><defs>${auraFilters(id)}</defs>${groups(id,active)}</svg>`;
 }
 
 let nextId=0;
 export class ObjectHints {
- constructor(){this.shapeId='workshop-light-'+(++nextId);this.entered=null;}
+ constructor(){
+  this.shapeId='workshop-light-'+(++nextId);
+  this.entered=null;
+  this.visited=new Set();
+ }
  setVisible(visible){
   if(!visible)this.entered=null;
   else this.entered??=performance.now();
  }
+ markVisited(kindOrGroup){
+  const group=toGlowGroup(kindOrGroup);
+  if(!group||this.visited.has(group))return false;
+  this.visited.add(group);
+  return true;
+ }
+ activeGroups(){
+  return glowGroups.filter(group=>!this.visited.has(group));
+ }
+ hasRemaining(){
+  return this.visited.size<glowGroups.length;
+ }
  markup(){
-  if(this.entered==null)return '';
+  if(this.entered==null||!this.hasRemaining())return '';
   // Rebuilding controls during a visit preserves the breathing phase.
-  return objectGlowSvg(this.shapeId,(performance.now()-this.entered)%glowCycle);
+  return objectGlowSvg(this.shapeId,(performance.now()-this.entered)%glowCycle,this.activeGroups());
  }
 }
