@@ -4,12 +4,12 @@
 export const chapterIntroTiming={
  fadeIn:500,
  hold:1350,
- castleHold:2700,
+ castleHold:2200,
  workshopHold:2400,
  fadeOut:550,
  // Castle verse ("拿起畫筆和針線 / 將心中的喜愛化為現實") fades in after 1 / prologue lingers,
  // still completing before 1 / prologue begins fading out.
- castleVerseLeadStart:2450,
+ castleVerseLeadStart:1950,
  castleVerseLeadDuration:600,
  // Journey "3 / onward" stays permanently visible and triggers the run after its intro beat.
  journeyLeadDuration:1100,
