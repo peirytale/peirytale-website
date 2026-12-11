@@ -11,7 +11,7 @@ export const copy={
   {id:'first-leaf',label:'第一張白頁',left:'black',right:'white'},
   {id:'title-page',leftLeaves:6,label:'Peiry Tale',left:'white',right:'white',heading:'peiry tale',subtitle:'把生活剪裁成喜歡的樣子'},
   {id:'castle',leftLeaves:7,label:'Prologue - 夢想的城堡',left:'white',right:'white'},
-  {id:'workshop',leftLeaves:8,label:'Departure - 裁夢工坊',left:'white',right:'white'},
+  {id:'workshop',leftLeaves:8,label:'Departure - 裁縫工坊',left:'white',right:'white'},
   {id:'journey',leftLeaves:9,label:'Onward - 旅程還在繼續',left:'white',right:'white'}]},
  en:{coverEyebrow:'A Story Still Unfolding',coverHeading:'Shape everyday life into what you love',coverMotto:'Turn the page to your loveliest chapter.',title:'Peiry Tale | Shape everyday life into what you love',description:'Open Peiry Tale. Everyday life deserves a fairytale, too.',open:'Enter the fairytale',openHelp:'Click to open the storybook',language:'繁體中文',musicOn:'Turn music on',musicOff:'Turn music off',contents:'Pages',contentsChapters:'Chapters',bindingLeaves:'Endpapers',close:'Close',cover:'Back to cover',previous:'Previous page',next:'Next page',rotateBook:'Rotate the book',rotateHelp:'Drag or use arrow keys to rotate the cover. Home resets the angle; Enter opens the book.',playing:'Introduction playing',complete:'Prologue - Castle of Dreams',chapters:[
   {id:'endpapers',label:'Black endpapers',left:'black',right:'black'},
