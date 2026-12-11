@@ -73,15 +73,28 @@ export class WorkshopUI{
    },doorwayWaitDelay);
   }
   const directLoading=c.directRequested&&!c.workshop.loaded;
-  const show=visible&&(directLoading||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
+  const roomShield=c.workshop.loaded&&['turning','clearing','prepared','intro'].includes(c.mode);
+  const show=visible&&(directLoading||roomShield||c.mode==='workshop'||waitingAtDoor&&(this.doorwayWaitElapsed||Boolean(c.error)));
   this.root.hidden=!show;
   if(c.mode!=='workshop')this.viewer.clear();
-  this.viewer.sync(show,this.lang(),c.actor.wearDress,Boolean(c.actor.change));
+  this.viewer.sync(show&&c.mode==='workshop',this.lang(),c.actor.wearDress,Boolean(c.actor.change));
   if(show)this.render();
   else c.setHintsSuppressed(true);
  }
  render(){const lang=this.lang(),t=workshopCopy[lang],c=this.chapter,w=c.workshop,selected=objects.find(o=>o.id===w.selected);this.root.setAttribute('aria-label',t.title);this.root.dataset.mode=c.mode;
-  if(c.mode!=='workshop'){const error=c.error;this.hitPlane=null;this.guideHit=null;this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
+  if(c.workshop.loaded&&['turning','clearing','prepared','intro'].includes(c.mode)){
+   c.setHintsSuppressed(true);
+   this.guideHit=null;this.cornerHit=null;this.hits=[];
+   if(!this.hitPlane||this.renderedMode!=='shield'){
+    this.renderedMode='shield';this.renderedLang=lang;
+    this.root.innerHTML=`<div class="workshop-hit-plane"><div class="workshop-shield" aria-hidden="true"></div></div>`;
+    this.hitPlane=this.root.querySelector('.workshop-hit-plane');
+    Object.assign(this.hitPlane.style,rect(0,0,...room.size));
+   }
+   this.position();
+   return;
+  }
+  if(c.mode!=='workshop'){const error=c.error;this.renderedMode='loading';this.hitPlane=null;this.guideHit=null;this.cornerHit=null;this.hits=[];this.root.innerHTML=`<div class="workshop-loading" role="status"><span>${error?t.error:t.loading}</span>${error?`<button data-workshop="retry">${t.retry}</button>`:''}<button data-workshop="return">${t.return}</button></div>`;this.position();return;}
   const actor=c.actor,entering=actor.state==='entering'||actor.state==='hidden';
   const outfit=teacupCopy[lang],locked=entering||Boolean(actor.change);
   const viewerHidden=this.viewer.layer.hidden;
@@ -92,7 +105,7 @@ export class WorkshopUI{
    this.announce(t.nextCornerAnnounce);
   }
   // Walking changes selection and guide state without replacing hit regions.
-  if(this.hitPlane&&this.renderedLang===lang){
+  if(this.hitPlane&&this.renderedMode==='workshop'&&this.renderedLang===lang){
    for(const {button} of this.hits){
     if(button.dataset.object)button.setAttribute('aria-pressed',String(w.selected===button.dataset.object));
    }
@@ -103,6 +116,7 @@ export class WorkshopUI{
    this.positionGuide(true);
    return;
   }
+  this.renderedMode='workshop';
   this.renderedLang=lang;
   const active=document.activeElement;
   let focus=null;
