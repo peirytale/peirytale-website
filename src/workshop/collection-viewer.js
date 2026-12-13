@@ -229,8 +229,8 @@ export class CollectionViewer {
   }
   dismiss(){
     if(this.closing)return;
-    if(!this.origin||motionPreference().matches||this.object?.kind==='machine'){this.onClose();return;}
-    this.stopOpening();
+    if(!this.origin||motionPreference().matches){this.onClose();return;}
+    this.stopOpening();this.cancelTurn();this.stopMedia();
     const box=this.panel.getBoundingClientRect();
     const dx=this.origin.x-box.left-box.width/2,dy=this.origin.y-box.top-box.height/2;
     const animation=this.panel.animate([{opacity:1,transform:'none'},
