@@ -22,7 +22,8 @@ function regionGeometry(regions,w,h){
 // All time is absolute phase or an explicit frozen time. No integrated physics,
 // accumulated mesh transforms, frame sequences or video element exist here.
 export class CastleRig{
- constructor(renderer,onFrame,onState=()=>{}){
+ constructor(renderer,onFrame,onState=()=>{},uploadSlot){
+  this.uploadSlot=uploadSlot;
   this.renderer=renderer;this.onFrame=onFrame;this.onState=onState;this.complete=true;this.frames=0;this.elapsed=0;this.active=false;this.mode='loop';this.disposed=false;this.manual=false;this.needsBase=true;this.abort=new AbortController();document.addEventListener('visibilitychange',()=>{this.last=null;},{signal:this.abort.signal});
   this.scene=new THREE.Scene();this.finalScene=new THREE.Scene();this.camera=new THREE.Camera();
   const [w,h]=config.sourceSize;this.paint=new THREE.WebGLRenderTarget(w,h,{depthBuffer:false,stencilBuffer:false});this.target=new THREE.WebGLRenderTarget(w,h,{depthBuffer:false,stencilBuffer:false});
@@ -38,7 +39,19 @@ export class CastleRig{
  }
  loadArtwork(){
   const data=new THREE.TextureLoader();
-  return Promise.all(['source','repair','masks','footprint'].map(async name=>{const t=await data.loadAsync(asset(name));t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;return t;})).then(textures=>{
+  return Promise.all(['source','repair','masks','footprint'].map(async name=>{
+   const t=await data.loadAsync(asset(name));
+   t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;
+   await t.image.decode?.().catch(()=>{});
+   return t;
+  })).then(async textures=>{
+   // The first draw otherwise uploads all four full-page textures at once.
+   // A late background download must also yield to an active page film.
+   for(const texture of textures){
+    await this.uploadSlot?.();
+    if(this.disposed)break;
+    this.renderer.initTexture(texture);
+   }
    if(this.disposed){textures.forEach(t=>t.dispose());return;}
    [this.base,this.repair,this.masks,this.footprint]=textures;
    this.backMaterial=new THREE.ShaderMaterial({uniforms:{image:{value:this.repair},masks:{value:this.masks},pageSize:{value:new THREE.Vector2(...config.size)},lightCenter:{value:new THREE.Vector2(...config.doorLight.center)},lightSpread:{value:new THREE.Vector2(...config.doorLight.spread)},lightColor:{value:new THREE.Vector3(...config.doorLight.color.map(c=>c/255))},glow:{value:0},rightGlow:{value:0}},vertexShader:quadVertex,fragmentShader:recessFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.recess=new THREE.Mesh(this.quad,this.backMaterial);this.scene.add(this.recess);

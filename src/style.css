@@ -152,6 +152,16 @@ html[lang=en] .cover-heading h1{font-size:clamp(21px,2.1vw,28px);line-height:1.3
   border-radius:999px;pointer-events:none;
 }
 html[data-cover-visible=true] .open-book:not(:disabled){opacity:1;pointer-events:auto}
+@media(prefers-reduced-motion:no-preference){
+  .open-book.arriving:not(:disabled){will-change:transform,opacity;animation:open-invite .68s ease-out}
+}
+@keyframes open-invite{
+  0%{transform:translate(-50%,12px) scale(.78,.72)}
+  38%{transform:translate(-50%,-5px) scale(1.045,1.065)}
+  61%{transform:translate(-50%,2px) scale(.99,.97)}
+  81%{transform:translate(-50%,-1px) scale(1.006,1.012)}
+  100%{transform:translate(-50%,0) scale(1)}
+}
 html[data-renderer=fallback] .open-book{top:calc(50% + min(36.3vw,230.36px) + 12px)}
 .open-main{
   display:inline-flex;align-items:center;gap:8px;
@@ -179,15 +189,17 @@ html[data-renderer=fallback] .open-book{top:calc(50% + min(36.3vw,230.36px) + 12
   display:flex;justify-content:space-between;align-items:center;
   pointer-events:none;z-index:3;
 }
+.rotation-arrow,.workshop-edge svg{
+  overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
 .rotation-arrow{
-  width:56px;height:64px;overflow:visible;fill:none;stroke:url(#arrow-ink);
-  stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;
-  filter:drop-shadow(0 2px 5px rgba(164,88,128,.24));
-  opacity:.86;animation:rotation-invite 3.2s ease-in-out infinite;
+  stroke:url(#arrow-ink);stroke-width:2.6;opacity:.86;
+  width:56px;height:64px;will-change:transform,opacity;
+  animation:rotation-invite 3.2s ease-in-out infinite;
 }
 .rotation-arrow.right{transform:scaleX(-1);animation-name:rotation-invite-right}
-@keyframes rotation-invite{0%,100%{translate:3px 0;opacity:.58}50%{translate:-3px 0;opacity:.98}}
-@keyframes rotation-invite-right{0%,100%{translate:-3px 0;opacity:.58}50%{translate:3px 0;opacity:.98}}
+@keyframes rotation-invite{0%,100%{transform:translate3d(3px,0,0);opacity:.58}50%{transform:translate3d(-3px,0,0);opacity:.98}}
+@keyframes rotation-invite-right{0%,100%{transform:translate3d(-3px,0,0) scaleX(-1);opacity:.58}50%{transform:translate3d(3px,0,0) scaleX(-1);opacity:.98}}
 html[data-cover-visible=true] .rotation-arrows{opacity:1}
 html[data-renderer=fallback] .rotation-arrows{display:none}
 
@@ -511,3 +523,38 @@ html[data-renderer=fallback] [data-reading-portrait=true] .printed-heading{font-
   .cover-heading .eyebrow,.cover-heading .cover-motto{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Porcelain label with champagne stitching. Keep the brand lettering. */
+.cover-heading{
+  background:#fffaf8db;border:1px solid #ecc0b8;box-shadow:0 4px 15px #a9437515;
+}
+.cover-heading::before{border-color:#e5b681}
+.cover-heading .eyebrow{color:#814561}
+.cover-heading .cover-motto{color:#754768;border:0;padding-top:0}
+.cover-heading h1{margin:3px 0 5px}
+.open-help{color:#743754}
+.open-book{box-shadow:0 5px 14px #9f467525,inset 0 0 0 3px white}
+@media (min-height:560px) and (max-width:699px){
+  .cover-heading{padding:16px 12px 12px}
+}
+.cover-heading::after,.collection-panel[data-collection=dress] .object-figure::after{
+  content:"";position:absolute;left:50%;transform:translateX(-50%);top:-12px;
+  pointer-events:none;width:56px;height:24px;z-index:2;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 24'%3E%3Cpath d='M28 11 Q8 -1 11 12 Q10 22 28 12 Q47 23 45 11 Q46 1 28 11 M26 12 L19 20 L24 19 L28 13 L32 20 L37 20 L30 12' fill='%23f3a8b7' stroke='%23c67286'/%3E%3Ccircle cx='28' cy='11' r='4' fill='%23fff3d8' stroke='%23d0a779'/%3E%3Ccircle cx='4' cy='11' r='2.5' fill='white' stroke='%23d0a779'/%3E%3Ccircle cx='52' cy='11' r='2.5' fill='white' stroke='%23d0a779'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+
+.workshop-edge {
+ pointer-events:none;user-select:none;position:absolute;z-index:6;
+ top:calc(50% - 46px);left:max(9px,env(safe-area-inset-left));width:46px;
+}
+.workshop-edge svg{display:block;width:100%;stroke:url(#workshop-ink);stroke-width:3.4;opacity:.96}
+.workshop-edge[data-side=right]{left:auto;right:max(9px,env(safe-area-inset-right));transform:scaleX(-1)}
+@media(prefers-reduced-motion:no-preference){
+ .workshop-edge svg{animation:edge-sweep 3.2s ease-in-out infinite}
+}
+@keyframes edge-sweep {
+ 0%{transform:translateX(15px);opacity:0}
+ 22%{opacity:.88}
+ 70%{transform:translateX(0);opacity:.98}
+ 92%,100%{transform:translateX(-4px);opacity:0}
+}

@@ -2,6 +2,7 @@ import './style.css';
 import {idle,setAnimationProbe} from './idle.js';
 import {copy,sequence,pageTypography,pageTextRows,chapterIndex,readingViewCopy} from './content/book.js';
 import {brandWordmarkSvg} from './content/brand-wordmark.js';
+import {EdgeHint} from './workshop/edge-hint.js';
 import {BookScene} from './book-scene.js';
 import {Music} from './music.js';
 import {pageFilmCopy,castlePrologue} from './content/page-film.js';
@@ -36,7 +37,7 @@ const loader=new AssetLoader();
 const rigTest=new URLSearchParams(location.search).has('rig-test');
 const filmTest=rigTest||import.meta.env.DEV&&new URLSearchParams(location.search).has('film-test');
 const e=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-app.innerHTML=`<main class="stage"><canvas id="world" aria-hidden="true"></canvas><div id="book-ui"></div><div class="rotation-arrows" aria-hidden="true"><svg class="rotation-arrow left" viewBox="0 0 64 72"><defs><linearGradient id="arrow-ink" x1="0" y1="0" x2="1" y2="1"><stop class="arrow-stop-a" stop-color="#e593b5"/><stop class="arrow-stop-b" offset=".52" stop-color="#c3a4e8"/><stop class="arrow-stop-c" offset="1" stop-color="#8bb8ee"/></linearGradient></defs><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg><svg class="rotation-arrow right" viewBox="0 0 64 72"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg></div><div id="cover-copy" class="cover-heading"></div><button id="open-prompt" class="open-book" data-action="open"></button><p id="announcement" class="sr-only" aria-live="polite"></p></main>`;
+app.innerHTML=`<main class="stage"><canvas id="world" aria-hidden="true"></canvas><div id="book-ui"></div><div class="rotation-arrows" aria-hidden="true"><svg class="rotation-arrow left" viewBox="0 0 64 72"><defs><linearGradient id="arrow-ink" x1="0" y1="0" x2="1" y2="1"><stop class="arrow-stop-a" stop-color="#ac6e88"/><stop class="arrow-stop-b" offset=".52" stop-color="#927bae"/><stop class="arrow-stop-c" offset="1" stop-color="#688ab3"/></linearGradient></defs><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg><svg class="rotation-arrow right" viewBox="0 0 64 72"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19"/><path d="m25 50 9 9-12 3"/></svg></div><div id="cover-copy" class="cover-heading"></div><button id="open-prompt" class="open-book" data-action="open"></button><p id="announcement" class="sr-only" aria-live="polite"></p></main>`;
 const canvas=document.querySelector('#world'),ui=document.querySelector('#book-ui'),coverCopy=document.querySelector('#cover-copy'),openPrompt=document.querySelector('#open-prompt'),arrows=document.querySelector('.rotation-arrows');
 const stage=canvas.parentElement,readingToggle=document.createElement('button'),readingHelp=document.createElement('p');
 const castleLoading=document.createElement('div');
@@ -55,6 +56,7 @@ const workshopBounds=new Map(objects.map(({id,polygon})=>{
  return [id,[Math.min(...xs),Math.max(...xs)]];
 }));
 let readerOverview=false,readingCenter=null,readingLayout;
+const edgeHint=new EdgeHint(stage);
 const textSpread=page=>page===TITLE_PAGE;
 function getReadingView(portrait){
  if((stage.dataset.readingPortrait==='true')!==portrait)stage.dataset.readingPortrait=String(portrait);
@@ -74,6 +76,10 @@ function getReadingView(portrait){
  }
  const hidden=!startupReady||contents||!chapterView||chapterView==='castle'&&(turning||index===WORKSHOP_PAGE);
  if(readingToggle.hidden!==hidden)readingToggle.hidden=hidden;
+ const roomReady=!hidden&&chapterView==='workshop'&&!overview&&stage.dataset.readingPannable==='true'
+   &&(!scene||actor?.state==='idle'&&!actor.change&&!scene.framing&&!chapterIntro?.active)
+   &&(workshopUI||fallbackWorkshop)?.viewer.layer.hidden;
+ edgeHint.sync(roomReady,lang);
  const label=readingViewCopy[lang][readerOverview?'detail':'overview'];
  if(readingToggle.textContent!==label)readingToggle.textContent=label;
  const help=readingViewCopy[lang].pan;
@@ -113,6 +119,7 @@ function positionFallback(){
   for(const property of ['--book-width','--book-height','--book-center-x','--book-center-y'])ui.style.removeProperty(property);
  }
  fallbackWorkshop?.position();
+ if(fallbackWorkshop)edgeHint.sync(view.chapter==='workshop'&&startupReady&&!contents&&stage.dataset.readingPannable==='true'&&fallbackWorkshop.viewer.layer.hidden,lang);
  fallbackJourney?.position();
  journeyUI?.position();
  chapterIntro?.position();
@@ -127,7 +134,7 @@ function syncAdventureUI(state){
   canvas.dataset.adventureTime=state.time.toFixed(3);
   if(state.state===announcedAdventure)return;
   announcedAdventure=state.state;
-  refreshChapter();
+  refreshChapter();syncNavigation();
   const message={approaching:'running',pushing:'pushing',lit:'lit'}[state.state];
   if(message)document.querySelector('#announcement').textContent=adventureCopy[lang][message];
  }
@@ -179,16 +186,13 @@ canvas.addEventListener('bookresize',()=>{syncAdventureUI();workshopUI?.position
 ui.style.setProperty('--printed-label-top',`${pageTypography.layout.labelY/1408*100}%`);ui.style.setProperty('--printed-heading-top',`${pageTypography.layout.headingY/1408*100}%`);ui.style.setProperty('--printed-center',`${pageTypography.layout.x/1024*100}%`);
 ui.style.setProperty('--cover-image',`url("${import.meta.env.BASE_URL}assets/storybook-cover.webp")`);
 canvas.addEventListener('bookresize',({detail:r})=>{positionReadingUI(r);openPrompt.style.setProperty('--book-height',`${r.height}px`);arrows.style.setProperty('--book-height',`${r.height}px`);});
-try{scene=new BookScene(canvas,()=>document.documentElement.dataset.texture='ready');scene.getReadingView=getReadingView;document.documentElement.dataset.renderer='webgl';}
-catch(error){document.documentElement.dataset.renderer='fallback';document.documentElement.dataset.texture='ready';console.warn('WebGL unavailable; using accessible book pages.',error.message);}
-chapterIntro=new ChapterIntro(stage,scene||null,()=>lang,text=>document.querySelector('#announcement').textContent=text);
-if(filmTest){if(scene)window.__peiryBook=scene;window.__peiryChapterIntro=chapterIntro;}
 function updateMusic(state){
  const button=ui.querySelector('[data-action=music]');if(button){const label=state.enabled?copy[lang].musicOff:copy[lang].musicOn;button.querySelector('.music-label').textContent=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(state.enabled));}
  if(typeof canvas!=='undefined'){canvas.dataset.musicEnabled=String(state.enabled);canvas.dataset.musicPlaying=String(state.playing);canvas.dataset.musicContext=state.context;canvas.dataset.musicThemePlaying=String(state.themePlaying);canvas.dataset.musicPencilPlaying=String(state.pencilPlaying);canvas.dataset.musicThemeTime=state.themeTime.toFixed(3);canvas.dataset.musicThemeDuration=state.themeDuration.toFixed(3);canvas.dataset.musicThemeAsset=state.themeAsset;}
 }
+function castleAnimating(){return index===CASTLE_PAGE&&Boolean(scene)&&!quiet&&(chapterIntro?.active||!film||!film.complete||Boolean(scene.completion)||Boolean(adventure&&adventure.state!=='idle'));}
 function forwardLocked(){return index===CASTLE_PAGE&&Boolean(scene)&&!quiet&&(!film||!film.complete);}
-function syncNavigation(){const next=ui.querySelector('[data-action=next]');if(next)next.disabled=turning||forwardLocked();canvas.dataset.nextLocked=String(forwardLocked());}
+function syncNavigation(){const locked=castleAnimating(),prev=ui.querySelector('[data-action=previous]'),next=ui.querySelector('[data-action=next]');if(prev)prev.disabled=turning||locked;if(next)next.disabled=turning||locked;canvas.dataset.nextLocked=String(forwardLocked());canvas.dataset.pageTurnLocked=String(locked);}
 function advance(){
  if(forwardLocked())return;
  if(scene&&targetIndex===CASTLE_PAGE&&!chapter?.visitedOnce){
@@ -214,7 +218,7 @@ function prepareRig(background=false){
   rig=new CastleRig(scene.renderer,()=>scene.dirty=true,()=>{
    canvas.dataset.rigActive=String(Boolean(rig?.active));
    canvas.dataset.rigMode=rig?.mode||'loading';
-  });
+  },()=>rigDemanded?new Promise(resolve=>requestAnimationFrame(resolve)):rigIdle());
   if(rigTest){window.__peiryCastleRig=rig;window.__peiryBook=scene;}
   const names=[adventureConfig.atlas,adventureConfig.flowAtlas,adventureConfig.repairAtlas,adventureConfig.runAtlas];
   const images=await Promise.all(names.map(name=>loader.load(name)));
@@ -425,7 +429,7 @@ function render(){
  if(scene)getReadingView(isPortraitBook(stage.clientWidth,stage.clientHeight));
  else{
   positionFallback();
-  fallbackPromise??=import('./workshop/fallback.js').then(({WorkshopFallback})=>fallbackWorkshop=new WorkshopFallback(stage,mode=>go(mode==='journey'?JOURNEY_PAGE:mode==='workshop'?WORKSHOP_PAGE:CASTLE_PAGE,{immediate:true}),()=>{readingCenter=null;positionFallback();}));
+  fallbackPromise??=import('./workshop/fallback.js').then(({WorkshopFallback})=>fallbackWorkshop=new WorkshopFallback(stage,mode=>go(mode==='journey'?JOURNEY_PAGE:mode==='workshop'?WORKSHOP_PAGE:CASTLE_PAGE,{immediate:true}),moved=>{if(moved)edgeHint.moved();readingCenter=null;positionFallback();}));
   fallbackPromise.then(f=>{f.sync({visible:startupReady&&[CASTLE_PAGE,WORKSHOP_PAGE].includes(index)&&!turning&&!contents,lang,reset:index!==WORKSHOP_PAGE,direct:index===WORKSHOP_PAGE});positionFallback();});
   if(index===JOURNEY_PAGE||fallbackJourney){
    fallbackJourneyPromise??=Promise.all([import('./journey/fallback.js'),import('./journey/ui.js')]).then(([{JourneyFallback},{JourneyUI}])=>{
@@ -549,7 +553,7 @@ app.addEventListener('click',async ev=>{
  if(ev.target.classList.contains('contents-backdrop')){contents=false;scene?.setPaused(false);render();ui.querySelector('[data-action=contents]')?.focus();return;}
  const anchor=ev.target.closest('a[href^="#"]');if(anchor){ev.preventDefault();await goToHash(anchor.hash);return;}
  const b=ev.target.closest('button');if(!b)return;const action=b.dataset.action;
- if(b.classList.contains('page-hit')&&turning)return;
+ if(b.classList.contains('page-hit')&&(turning||castleAnimating()))return;
  if(action==='open'){intro();return;}
  if(action==='reading-view'){
   if(!readerOverview){
@@ -566,7 +570,7 @@ app.addEventListener('click',async ev=>{
  if(action==='language'){
   await stop();lang=lang==='en'?'zh-TW':'en';save('peiry-language',lang);if(index>=0)scene?.setSpread(copy[lang].chapters[index],index,lang);render();address();announce();ui.querySelector('[data-action=language]')?.focus();return;
  }
- if(action==='music'){music.setEnabled(!music.enabled);return;}
+ if(action==='music'){music.setEnabled(!music.enabled,{retry:true});return;}
  if(action==='contents'){contents=!contents;scene?.setPaused(contents&&playing);render();ui.querySelector('.contents a')?.focus();return;}
  if(action==='dismiss'){contents=false;scene?.setPaused(false);render();ui.querySelector('[data-action=contents]')?.focus();}
 });
@@ -588,7 +592,7 @@ window.addEventListener('keydown',ev=>{
 });
 const panSurface='.page-hit, #castle-enter, .workshop-hit-plane, .workshop-fallback-art';
 const closeUp=()=>!readerOverview&&stage.dataset.readingPannable==='true';
-const resetReadingCenter=event=>{if(!event.defaultPrevented)readingCenter=null;};
+const resetReadingCenter=event=>{if(!event.defaultPrevented){edgeHint.moved();readingCenter=null;}};
 stage.addEventListener('workshop:interact',resetReadingCenter);
 stage.addEventListener('workshop:walk',resetReadingCenter);
 stage.addEventListener('pointerdown',ev=>{
@@ -620,6 +624,7 @@ window.addEventListener('pointermove',ev=>{
  const {width,x}=readingLayout,visible=(scene?.width??stage.clientWidth)/width;
  const center=clampReadingCenter(readingCenter??(.5+visible/2-x/width),visible);
  readingCenter=clampReadingCenter(center-dx/width,visible);
+ if(readingCenter!==center)edgeHint.moved();
  drag.x=ev.clientX;
  if(!scene)positionFallback();
  ev.preventDefault();
@@ -633,7 +638,7 @@ window.addEventListener('pointerup',ev=>{
   return;
  }
  const moved=Math.hypot(dx,dy)>12;suppressPointerClick=moved;
- if(moved&&Math.abs(dx)>Math.max(35,Math.min(65,innerWidth*.09))&&Math.abs(dx)>Math.abs(dy)*1.35){if(dx<0)advance();else go(targetIndex-1);}
+ if(!castleAnimating()&&moved&&Math.abs(dx)>Math.max(35,Math.min(65,innerWidth*.09))&&Math.abs(dx)>Math.abs(dy)*1.35){if(dx<0)advance();else go(targetIndex-1);}
 });
 window.addEventListener('pointercancel',ev=>{
  if(rotationDrag?.id===ev.pointerId)rotationDrag=null;
@@ -644,9 +649,9 @@ stage.addEventListener('click',ev=>{
  if(suppressPointerClick&&ev.detail!==0){ev.preventDefault();ev.stopImmediatePropagation();}
 },true);
 window.addEventListener('hashchange',()=>{if(startupReady)goToHash(location.hash,{immediate:quiet});});
-motionQuery.addEventListener('change',async ev=>{quiet=ev.matches;if(quiet&&chapterIntro.active)chapterIntro.finish();if(quiet&&playing)await go(TITLE_PAGE,{immediate:true});else render();});
+motionQuery.addEventListener('change',async ev=>{quiet=ev.matches;if(quiet&&chapterIntro?.active)chapterIntro.finish();if(quiet&&playing)await go(TITLE_PAGE,{immediate:true});else render();});
 const loading=document.querySelector('#loading-screen'),retry=document.querySelector('#loading-retry'),loadingText=loadingCopy[lang];
-document.querySelector('#loading-title').textContent=loadingText.title;document.querySelector('#loading-detail').textContent=loadingText.detail;retry.textContent=loadingText.retry;ui.inert=true;coverCopy.inert=true;render();
+document.querySelector('#loading-title').textContent=loadingText.title;document.querySelector('#loading-detail').textContent=loadingText.detail;retry.textContent=loadingText.retry;ui.inert=true;coverCopy.inert=true;
 let drawing,castleArtwork;
 function prepareCastleMedia(){
  syncFilm().then(()=>{
@@ -659,11 +664,16 @@ function prepareCastleMedia(){
   }
   if(quiet||film.complete||drawing)return;
   if(music.prepareContext())music.loadPencil().catch(()=>{});
-  drawing=film.prime(loader.prepareVideo(film.sources.map(source=>`castle-page-${source}`)))
-   .catch(()=>{if(!film.disposed)film.showFinal('fallback');});
+  drawing=film.prime(name=>loader.videoURL(name))
+   .then(async()=>{
+    // Let the preferred movie decode first. During playback the spare format
+    // would compete with the visible book, so only warm it when idle.
+    await idle();
+    if(!loader.abort.signal.aborted&&!quiet&&!film.complete&&!film.triedAlternate)film.download(1-film.sourceIndex).catch(()=>{});
+   }).catch(()=>{if(!film.disposed)film.showFinal('fallback');});
  }).catch(error=>console.warn('Castle media unavailable.',error.message));
 }
-setAnimationProbe(()=>turning||playing||chapterIntro.active||film?.nativePlaying||scene?.completion||scene?.framing||
+setAnimationProbe(()=>turning||playing||openPrompt.classList.contains('arriving')||chapterIntro.active||film?.playWanted||scene?.completion||scene?.framing||
  ['waiting','curling','pulse'].includes(canvas.dataset.pageHint)||chapter?.actor.motion||chapter?.actor.change||
  ['turning','clearing','intro','revealing'].includes(chapter?.mode)||['intro','running'].includes(journey?.state)||
  (adventure?.active&&adventure.state!=='idle'&&(adventure.state!=='lit'||chapter?.workshop.loaded))||
@@ -708,8 +718,14 @@ async function warmStory(){
   pending.delete(i);
   const page=copy[lang].chapters[i];
   scene.renderer.initTexture(scene.texture(page.left));
+  await idle();
+  if(signal.aborted)return;
   scene.renderer.initTexture(scene.texture(page.right,page,lang));
-  if(i===2&&index<2&&!quiet)scene.preparePageCurl();
+  if(i===2&&index<2&&!quiet){
+   await idle();
+   if(signal.aborted)return;
+   scene.preparePageCurl();
+  }
  }
  await idle();
  if(signal.aborted)return;
@@ -718,11 +734,13 @@ async function warmStory(){
  if(!signal.aborted)await chapter.warmTransitions();
 }
 async function prepareStory(){
+
  retry.hidden=true;document.querySelector('#loading-detail').textContent=loadingText.detail;setLoadingProgress();
  const workshop=location.hash==='#workshop';
  const directJourney=location.hash==='#journey';
+ // Sound is optional. Keep decoding in parallel without blocking the book.
+ music.prepare().catch(()=>{});
  const results=await Promise.allSettled([
-  music.prepare(),
   workshop&&scene&&prepareRig().then(()=>chapter.prepare()),
   directJourney&&scene&&prepareJourney()
  ]);
@@ -738,6 +756,31 @@ async function prepareStory(){
  setLoadingProgress(100);music.setEnabled(true);
  loading.classList.add('leaving');
  if(!quiet)await new Promise(resolve=>{const done=()=>{loading.removeEventListener('transitionend',ended);clearTimeout(timer);resolve();};const ended=event=>{if(event.target===loading&&event.propertyName==='opacity')done();};const timer=setTimeout(done,1100);loading.addEventListener('transitionend',ended);});
- loading.hidden=true;startupReady=true;ui.inert=false;render();coverCopy.inert=false;warmStory().catch(console.warn);
+ loading.hidden=true;startupReady=true;ui.inert=false;render();coverCopy.inert=false;
+ // Only the first reveal, never a menu dismissal or a return to the cover.
+ if(!quiet&&!openPrompt.disabled){
+  await new Promise(resolve=>{
+   let done=false;
+   const settle=()=>{if(done)return;done=true;clearTimeout(timer);openPrompt.removeEventListener('animationend',settle);openPrompt.removeEventListener('animationcancel',settle);openPrompt.classList.remove('arriving');resolve();};
+   const timer=setTimeout(settle,900);
+   openPrompt.addEventListener('animationend',settle,{once:true});
+   openPrompt.addEventListener('animationcancel',settle,{once:true});
+   openPrompt.classList.add('arriving');
+  });
+ }
+ warmStory().catch(console.warn);
 }
-retry.addEventListener('click',prepareStory);prepareStory();
+async function boot(){
+ // Give the inline meter a composited frame before synchronous WebGL setup.
+ if(!quiet&&!document.hidden&&!performance.getEntriesByName('first-contentful-paint').length){
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ }
+ try{scene=new BookScene(canvas,()=>document.documentElement.dataset.texture='ready');scene.getReadingView=getReadingView;scene.onCompletionChange=syncNavigation;document.documentElement.dataset.renderer='webgl';}
+ catch(error){document.documentElement.dataset.renderer='fallback';document.documentElement.dataset.texture='ready';console.warn('WebGL unavailable; using accessible book pages.',error.message);}
+ chapterIntro=new ChapterIntro(stage,scene||null,()=>lang,text=>document.querySelector('#announcement').textContent=text);
+ if(filmTest){if(scene)window.__peiryBook=scene;window.__peiryChapterIntro=chapterIntro;}
+ render();
+ retry.addEventListener('click',prepareStory);
+ await prepareStory();
+}
+boot();

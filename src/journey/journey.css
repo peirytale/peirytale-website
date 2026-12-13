@@ -218,3 +218,28 @@ html[lang="en"] .journey-glass-head h3{letter-spacing:.01em}
   height:clamp(15px,calc(var(--spread-w) * 0.052),30px);
   max-width:clamp(74px,calc(var(--spread-w) * 0.25),142px);
 }
+
+/* Compact spreads keep all four destinations within the printed page. */
+@media (max-height:740px) and (orientation:portrait){
+  [data-reading-portrait=true]:not([data-reading-overview=true]) .journey-glass-panel{padding:6px 8px;top:64%}
+  #journey-ui .journey-glass-group{padding:3px 6px}
+  #journey-ui .journey-glass-groups{gap:4px}
+  #journey-ui .journey-glass-head{margin-bottom:4px}
+  #journey-ui .journey-glass-head .journey-bow{display:none}
+  #journey-ui .journey-page-tag{margin-bottom:2px}
+  #journey-ui .journey-brand-link{padding:3px;min-height:44px;min-width:44px}
+}
+@media (max-height:540px) and (orientation:landscape){
+  #journey-ui .journey-glass-panel{width:96%;max-width:96%;top:67%;padding:3px 4px;border-radius:16px}
+  #journey-ui .journey-glass-head{margin-bottom:4px}
+  #journey-ui .journey-glass-head h3{font-size:12px;line-height:1.22}
+  #journey-ui .journey-bow{display:none}
+  #journey-ui .journey-glass-groups{gap:4px;grid-template-columns:1.55fr 1fr}
+  #journey-ui .journey-glass-group{padding:0;border:0;background:none}
+  #journey-ui .journey-page-tag{font-size:10px;letter-spacing:0;padding:0 1px;white-space:nowrap;margin-bottom:3px}
+  #journey-ui .journey-page-tag span{display:none}
+  #journey-ui .journey-brand-row{gap:2px;flex-wrap:nowrap}
+  #journey-ui .journey-brand-link{min-width:40px;min-height:40px;padding:1px;border-radius:12px}
+  #journey-ui .brand-logo{width:30px;height:30px}
+  #journey-ui .brand-logo-myship{width:clamp(62px,calc(var(--spread-w)*.30),94px);height:auto}
+}

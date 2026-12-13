@@ -19,7 +19,8 @@ export class Music{
   if(!this.context){this.context=new Context({sampleRate:48000});this.context.addEventListener('statechange',()=>{this.sync();this.emit();},{signal:this.abort.signal});}return true;
  }
  async prepare(){if(!this.prepareContext())return;await this.loadTheme();}
- setEnabled(enabled){
+ setEnabled(enabled,{retry=false}={}){
+  if(enabled&&retry){this.themeFailed=false;this.pencilFailed=false;}
   this.enabled=enabled;
   if(enabled&&this.prepareContext())this.context.resume().then(()=>{this.sync();this.emit();}).catch(()=>this.emit());
   this.sync();this.emit();
@@ -30,13 +31,13 @@ export class Music{
  }
  loadTheme(){
   if(this.themeBuffer)return Promise.resolve();if(this.themePromise)return this.themePromise;
-  this.themePromise=(async()=>{const result=await this.decode(audioSettings.theme.sources);if(this.disposed)return;if(!result)throw Error('Theme unavailable');this.themeBuffer=result.buffer;this.fullThemeAsset=result.name;softenEdges(this.themeBuffer);this.sync();this.emit();})();
+  this.themePromise=(async()=>{const result=await this.decode(audioSettings.theme.sources);if(this.disposed)return;if(!result){this.themeFailed=true;throw Error('Theme unavailable');}this.themeBuffer=result.buffer;this.fullThemeAsset=result.name;softenEdges(this.themeBuffer);this.sync();this.emit();})();
   return this.themePromise.catch(error=>{this.themePromise=null;throw error;});
  }
  syncTheme(){
   if(this.disposed)return;const context=this.context,wanted=this.enabled&&!document.hidden&&context?.state==='running';
   if(!wanted){this.stopTheme(document.hidden);return;}
-  if(!this.themeBuffer){this.loadTheme().catch(()=>{});return;}
+  if(!this.themeBuffer){if(!this.themeFailed)this.loadTheme().catch(()=>{});return;}
   const buffer=this.themeBuffer;
   if(!this.themeSource){
    this.themeAsset=this.fullThemeAsset;
@@ -52,7 +53,7 @@ export class Music{
  }
  loadPencil(){
   if(this.buffer)return Promise.resolve();if(this.pencilPromise)return this.pencilPromise;
-  this.pencilPromise=(async()=>{const result=await this.decode(audioSettings.pencil.sources);if(this.disposed)return;if(!result)throw Error('Pencil audio unavailable');this.buffer=result.buffer;this.sync();})();
+  this.pencilPromise=(async()=>{const result=await this.decode(audioSettings.pencil.sources);if(this.disposed)return;if(!result){this.pencilFailed=true;throw Error('Pencil audio unavailable');}this.buffer=result.buffer;this.sync();})();
   return this.pencilPromise.catch(error=>{this.pencilPromise=null;throw error;});
  }
  bind(video){
@@ -66,7 +67,7 @@ export class Music{
  sync(){
   if(this.disposed)return;const video=this.video,context=this.context;
   if(!this.enabled||!this.running||!video||video.paused||video.ended||document.hidden||context?.state!=='running'){this.stopPencil(document.hidden);this.syncTheme();this.suspendWhenIdle();return;}
-  if(!this.buffer){this.loadPencil().catch(()=>{});this.syncTheme();return;}
+  if(!this.buffer){if(!this.pencilFailed)this.loadPencil().catch(()=>{});this.syncTheme();return;}
   // Map media progress to elapsed drawing time while keeping the recording at 1x.
   const rate=video.playbackRate||1,time=video.currentTime/rate,remaining=(video.duration-video.currentTime)/rate;
   if(time>=this.buffer.duration||remaining<=.005){this.stopPencil();this.syncTheme();return;}

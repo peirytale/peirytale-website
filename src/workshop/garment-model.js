@@ -22,9 +22,9 @@ export function smooth(t){
 }
 
 export function garmentTone(id){
-  if(id==='dress-teacups')return {ambient:.83,wrap:.30,gamma:.90,lift:[1.02,1.045,1.065]};
-  if(id==='dress-patchwork')return {ambient:.78,wrap:.34,gamma:.94,lift:[1.02,1.02,1.02]};
-  return {ambient:.67,wrap:.35,gamma:1,lift:[1,1,1]};
+  if(id==='dress-teacups')return {ambient:.80,wrap:.32,gamma:.92,lift:[1.02,1.045,1.065]};
+  if(id==='dress-patchwork')return {ambient:.76,wrap:.36,gamma:.94,lift:[1.02,1.02,1.02]};
+  return {ambient:.64,wrap:.36,gamma:1,lift:[1,1,1]};
 }
 
 export function garment(id) {

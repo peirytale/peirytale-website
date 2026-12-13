@@ -132,6 +132,14 @@
   border:1.5px solid rgba(235,188,212,.92);
   box-shadow:0 10px 26px rgba(154,78,116,.11);
 }
+/* One gingham cloth for every shelf. Keep shadows on the objects rather than tinting the backdrop. */
+.object-figure,.cloth-study {
+  background:
+    repeating-linear-gradient(90deg,rgba(248,176,216,.135) 0 14px,transparent 14px 28px),
+    repeating-linear-gradient(0deg,rgba(248,176,216,.135) 0 14px,transparent 14px 28px),
+    #fffefe;
+}
+.collection-panel[data-collection=dress] .object-figure::after {top:0}
 .object-figure,.cloth-study,.journal-media {margin:0; position:relative; min-width:0}
 .object-turntable {
   position:relative; display:grid; place-items:center; container-type:size;
@@ -140,28 +148,22 @@
 }
 .object-turntable:active {cursor:grabbing}
 .object-turntable:focus-visible {outline:2px solid var(--pt-rose); outline-offset:-5px; border-radius:18px}
-.object-turntable canvas {position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none}
+.object-turntable canvas {filter:drop-shadow(0 1px 1px #74375850) drop-shadow(0 4px 5px #8b4f7524);position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none}
 
 /* PROP 1: Wardrobe — Enchanted Arched Dressing Mirror */
 .collection-panel[data-collection=dress] .collection-views {
   border-radius:160px 160px 22px 22px;
-  border:2px solid #eeb5d0;
+  border:2px solid #efbcbe;
   box-shadow:0 12px 30px rgba(176,88,132,.18),inset 0 0 0 3px rgba(255,248,252,.72);
 }
 .collection-panel[data-collection=dress] .object-figure {
   --rotation-ink:#854b72;
   isolation:isolate; overflow:hidden;
-  background:
-    radial-gradient(ellipse 20% 2.8% at 50% 93%,rgba(136,70,108,.26),transparent),
-    repeating-linear-gradient(90deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
-    repeating-linear-gradient(0deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
-    #fffefe;
 }
 .collection-panel[data-collection=dress] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
   border-radius:152px 152px 15px 15px;
-  border:1px solid rgba(255,238,196,.82);
-  box-shadow:inset 0 0 0 4px rgba(255,250,244,.16);
+  border:1px dashed #d6ad78;
 }
 .dress-starlight {position:absolute; inset:0; pointer-events:none}
 .dress-starlight i {
@@ -185,11 +187,6 @@
 /* PROP 2: Bookshelf — Pure Pink Gingham Cloth Keepsake Stage */
 .collection-panel[data-collection=book] .object-figure {
   --rotation-ink:#536e9e;
-  background:
-    radial-gradient(ellipse 32% 4.2% at 50% 93%,rgba(148,86,120,.20),transparent 96%),
-    repeating-linear-gradient(90deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
-    repeating-linear-gradient(0deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
-    #fffefe;
 }
 .collection-panel[data-collection=book] .object-figure::before {
   content:""; position:absolute; inset:9px; pointer-events:none;
@@ -210,7 +207,7 @@
 .book-cover {
   inset:0; background-size:100% 100%; border-radius:2px;
   -webkit-backface-visibility:hidden; backface-visibility:hidden;
-  box-shadow:inset 1px 0 2px #fffc,inset -1px -1px 2px rgba(72,48,88,.18);
+  box-shadow:inset 1px 0 2px #fffc,inset -1px -1px 2px rgba(72,48,88,.18),0 3px 7px #71476633;
 }
 .book-cover::after {
   content:''; position:absolute; inset:0;
@@ -221,7 +218,7 @@
 .book-cover.rear {transform:rotateY(180deg) translateZ(calc(var(--depth)*.5)); background-position:center; background-size:cover}
 .book-cover.rear::after {transform:scaleX(-1)}
 .book-spine,.paper-edge {top:1px; bottom:1px; width:var(--depth); left:50%}
-.book-spine {background-position:left; background-size:var(--width) 100%; transform:translateX(-50%) rotateY(-90deg) translateZ(calc(var(--width)*.498)); box-shadow:inset -4px 0 6px rgba(72,48,88,.20)}
+.book-spine {background-position:left; background-size:var(--width) 100%; transform:translateX(-50%) rotateY(-90deg) translateZ(calc(var(--width)*.498)); box-shadow:inset -4px 0 6px rgba(72,48,88,.24),inset 1px 0 2px #ffffffa6}
 .paper-edge {transform:translateX(-50%) rotateY(90deg) translateZ(calc(var(--width)*.487))}
 .paper-edge,.paper-top,.paper-bottom {background:repeating-linear-gradient(90deg,#f2e8ee 0px,#fffdfe 1px,#e4d7df 2px)}
 .paper-top,.paper-bottom {width:99%; height:var(--depth); top:50%; left:.4%; background:repeating-linear-gradient(0deg,#f0e6ec,#fffdfe 1px,#e7dbe3 2px)}
@@ -315,7 +312,7 @@
   filter:drop-shadow(0 1px 2px #fff9);
 }
 .object-rotate[data-rotate="1"] svg {transform:scaleX(-1)}
-.collection-layer .collection-panel .object-reset {right:13px; bottom:13px; font-size:19px}
+.collection-layer .collection-panel .object-reset {right:6px; bottom:4px; width:44px; height:44px; background:#ffffffb8; font-size:19px}
 .collection-panel :is(.object-rotate,.object-reset):hover {background:#fff6}
 
 /* Story Note */
@@ -348,10 +345,6 @@
   padding:22px 18px 20px; margin:0 0 10px;
   border-radius:20px;
   border:1.5px solid #f0c0d7;
-  background:
-    repeating-linear-gradient(90deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
-    repeating-linear-gradient(0deg,rgba(248,176,216,.24) 0 14px,transparent 14px 28px),
-    #fffefe;
 }
 .swatch-mount {
   position:relative; width:min(100%,calc(var(--swatch-size) + 22px));

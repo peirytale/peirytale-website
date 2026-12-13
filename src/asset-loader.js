@@ -14,9 +14,6 @@ export class AssetLoader{
   if(!this.urls.has(name))this.urls.set(name,URL.createObjectURL(blob));
   return this.urls.get(name);
  }
- prepareVideo(names){
-  return Object.fromEntries(names.map(name=>[name,this.videoURL(name).catch(()=>null)]));
- }
  startStage(stage){if(this.stages.has(stage))return this.stages.get(stage);const task=(async()=>{
   for(const name of laterStages[stage]||[]){
    if(this.abort.signal.aborted)return;

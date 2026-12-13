@@ -36,3 +36,8 @@ export const chapterIndex=(lang,hash)=>{
  const target=id==='blank'||id==='prologue'?'castle':id;
  return copy[lang].chapters.findIndex(page=>page.id===target);
 };
+
+export const edgeCopy={
+ 'zh-TW':{left:'向左看，點選衣櫥裡的洋裝',right:'向右看，探索書櫃和布捲'},
+ en:{left:'Look left to choose a dress in the wardrobe',right:'Look right for books and fabric rolls'},
+};

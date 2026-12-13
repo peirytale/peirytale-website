@@ -44,14 +44,15 @@ function jewelleryReflection(){
  const texture=new THREE.DataTexture(data,w,h);texture.mapping=THREE.EquirectangularReflectionMapping;texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;return texture;
 }
 
-// Flat ribbon, not a round cable: its two faces have a fine woven highlight.
+// Flat silk ribbon, not a round cable: subtle lengthwise fibers and satin sheen.
 function strip(points,width,material){
  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
- const positions=[],uv=[],indices=[],steps=36;
+ const length=curve.getLength();
+ const positions=[],uv=[],indices=[],steps=44;
  for(let i=0;i<=steps;i++){
   const t=i/steps,p=curve.getPoint(t),tangent=curve.getTangent(t);
   const across=new THREE.Vector3(-tangent.y,tangent.x,0).normalize().multiplyScalar(width/2);
-  for(const sign of [-1,1]){const q=p.clone().addScaledVector(across,sign);positions.push(...q);uv.push((sign+1)/2,t);}
+  for(const sign of [-1,1]){const q=p.clone().addScaledVector(across,sign);positions.push(...q);uv.push((sign+1)/2,t*length);}
   if(i<steps){const n=i*2;indices.push(n,n+1,n+2,n+1,n+3,n+2);}
  }
  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);geometry.computeVertexNormals();return new THREE.Mesh(geometry,material);
@@ -64,11 +65,31 @@ export function markerAttachment(progress,mobile=false){
 export function createBookMarker(engraving){
  const root=new THREE.Group();root.name='book-marker';root.position.copy(markerAttachment(0));
  const envMap=jewelleryReflection();
- const ribbonMaterial=new THREE.MeshStandardMaterial({color:0x9cc3df,roughness:.76,side:THREE.DoubleSide});
+ const ribbonMaterial=new THREE.MeshPhysicalMaterial({color:0x9cc3df,roughness:.44,metalness:.05,sheen:.85,sheenRoughness:.28,sheenColor:new THREE.Color(0xe6f4ff),envMap,envMapIntensity:.42,side:THREE.DoubleSide});
  ribbonMaterial.onBeforeCompile=shader=>{
-  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 ribbonUv;').replace('#include <uv_vertex>','#include <uv_vertex>\nribbonUv=uv;');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 ribbonUv;').replace('#include <color_fragment>','#include <color_fragment>\nfloat weave=sin(ribbonUv.x*75.)*sin(ribbonUv.y*300.);diffuseColor.rgb*=1.+.035*weave;');
+  shader.vertexShader=shader.vertexShader
+   .replace('#include <common>','#include <common>\nvarying vec2 ribbonUv;\nvarying vec3 ribbonViewNormal;')
+   .replace('#include <uv_vertex>','#include <uv_vertex>\nribbonUv=uv;\nribbonViewNormal=normalize(normalMatrix*normal);');
+  shader.fragmentShader=shader.fragmentShader
+   .replace('#include <common>','#include <common>\nvarying vec2 ribbonUv;\nvarying vec3 ribbonViewNormal;')
+   .replace('#include <color_fragment>',`#include <color_fragment>
+    float u=ribbonUv.x,v=ribbonUv.y;
+    float edge=smoothstep(0.,.22,u)*smoothstep(1.,.78,u);
+    float warp=.65*sin(u*18.85+sin(v*16.)*.35)+.35*sin(u*37.7);
+    float weft=sin(v*170.+u*9.);
+    float fibers=(.085*warp+.045*weft)*edge;
+    float crown=sin(clamp(u,0.,1.)*3.14159265);
+    vec3 n=normalize(ribbonViewNormal);
+    float slopeLight=pow(clamp(dot(n,normalize(vec3(-.38,.45,.81))),0.,1.),3.);
+    float ribbonGlint=pow(clamp(.5+.5*sin(v*7.8+n.x*2.4+n.y*1.8),0.,1.),2.6)*crown;
+    float selvedge=.86+.14*edge;
+    diffuseColor.rgb*=selvedge+fibers;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.97,1.),(.22*ribbonGlint+.14*slopeLight*crown)*(.82+.18*warp));`)
+   .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    float silkVar=.5+.5*sin(ribbonUv.x*22.)*cos(ribbonUv.y*130.);
+    roughnessFactor=clamp(roughnessFactor-.10*sin(clamp(ribbonUv.x,0.,1.)*3.14159265)+.06*(silkVar-.5),.24,.68);`);
  };
+ ribbonMaterial.customProgramCacheKey=()=>'silk-ribbon-v1';
  const ribbonPoints=[[0,-.02,0],[-.38,-.17,.035],[-.24,-.43,-.025],[-.56,-.65,0]];
  const originalLength=.5097738310604516;
  const rawLength=new THREE.CatmullRomCurve3(ribbonPoints.map(p=>new THREE.Vector3(...p))).getLength();

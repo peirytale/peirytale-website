@@ -73,10 +73,10 @@ export const journeyCopy={
  },
  en:{
   title:'The journey continues',
-  subtitle:'Keep following Peiry\u00a0Tale in everyday life',
+  subtitle:'Stay in touch with Peiry Tale',
   description:'Beneath a hand-drawn blue sky and fluffy white clouds, a pastel cobblestone path winds upward from the open book toward flower-dotted hills.',
   running:'The journey continues. She runs upward along the winding path toward the blue sky and clouds, fading gently into the light.',
-  finished:'Keep following Peiry Tale in everyday life. Social and handmade shop links are now shown over the path.',
+  finished:'Stay in touch with Peiry Tale. Social and handmade shop links are now shown over the path.',
   socialTitle:'Follow Us',
   shopTitle:'Handmade Shop',
  },

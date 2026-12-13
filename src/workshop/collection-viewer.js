@@ -1,3 +1,4 @@
+import {idle} from '../idle.js';
 import {collections, journal, labels, shelf} from '../content/workshop-collection.js';
 import {teacupCopy} from '../content/teacup-dress.js';
 import {bookBookmarkMarkup} from './book-bookmark.js';
@@ -59,7 +60,12 @@ export function preloadCollectionEntry(kind,id,signal){
     return;
   }
   Promise.all([cover,back]).then(([local])=>{
-    if(local&&kind==='dress'&&!signal.aborted)return warmGarment(item.id,local);
+    if(!local||signal.aborted)return;
+    if(kind==='dress')return warmGarment(item.id,local);
+    // Decode only the selected journal photograph or swatch during the walk.
+    const image=new Image();
+    image.src=local;
+    return image.decode();
   }).catch(()=>{/* The original URLs remain available to the viewer. */});
 }
 function setJournalSources(video,id){
@@ -116,15 +122,14 @@ export async function warmCollections(signal){
       try{
         const local=await loadCollectionMedia(url,signal);
         if(!local||signal.aborted)continue;
-        // Do not decode a shelf's entire image queue while the reader is
-        // turning pages. Eager garment previews still decode their fabric.
+        // Keep book covers compressed until selection. Bulk tone correction
+        // can block the first room gesture even after a download has yielded.
+        // The selected cover is prepared during the walk, or before a turn.
+        await idle();
+        if(signal.aborted)return;
         if(clips.has(url))warmJournalVideo(clips.get(url));
         for(const item of collections.dress){
           if(!item.future&&original(item.texture)===url)warmGarment(item.id,local).catch(console.warn);
-        }
-        for(const item of collections.book){
-          if(original(item.texture)===url)brightenBookTexture(item.texture,local).catch(()=>{});
-          if(item.back&&original(item.back)===url)brightenBookTexture(item.back,local).catch(()=>{});
         }
       }catch{/* The original URL remains available on demand. */}
     }
@@ -152,7 +157,7 @@ export class CollectionViewer {
     this.layer.className='collection-layer';
     this.layer.hidden=true;
     stage.append(this.layer);
-    this.layer.innerHTML='<section role="dialog" aria-labelledby="collection-heading" class="collection-panel '+(fallback?'workshop-fallback-description':'workshop-description')+'"></section>';
+    this.layer.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="collection-heading" class="collection-panel '+(fallback?'workshop-fallback-description':'workshop-description')+'"></section>';
     this.panel=this.layer.firstElementChild;
     this.observer=new ResizeObserver(()=>this.queuePaint());
     this.layer.addEventListener('click',event=>{
@@ -187,6 +192,16 @@ export class CollectionViewer {
     };
     for(const event of ['play','pause','ended'])this.layer.addEventListener(event,filmState,true);
     this.layer.addEventListener('keydown',e=>{
+      if(e.key==='Tab'){
+        const stops=[...this.panel.querySelectorAll('button:enabled,a[href],[tabindex="0"]')]
+          .filter(el=>!el.closest('[inert],[aria-hidden="true"]')&&el.getClientRects().length);
+        const first=stops[0],last=stops.at(-1);
+        if(e.shiftKey?document.activeElement===first:document.activeElement===last){
+          e.preventDefault();
+          (e.shiftKey?last:first)?.focus({preventScroll:true});
+        }
+        return;
+      }
       if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.dismiss();return;}
       const view=e.target.closest('[data-view]');
       if(view){
@@ -247,6 +262,7 @@ export class CollectionViewer {
     this.object=object;this.items=items;this.index=entryIndex(items,object.id);
     this.lang=lang;this.outfit=outfit;this.locked=locked;this.poses=this.initialPoses();
     this.layer.hidden=false;
+    if(object.kind==='dress')this.layer.dispatchEvent(new CustomEvent('workshop:wardrobe',{bubbles:true}));
     // The grid centers its panel. Measure the layer before inserting the
     // panel content so the animation does not force layout of the new spread.
     const box=origin&&!motionPreference().matches?this.layer.getBoundingClientRect():null;

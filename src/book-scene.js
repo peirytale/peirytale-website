@@ -429,10 +429,10 @@ export class BookScene{
  resetInspection(){this.bookMount.quaternion.identity();this.bookMount.position.set(0,0,0);this.dirty=true;}
  setPaused(value){this.paused=value;this.lastTick=performance.now();}
  startCompletionSparkle(){
-  if(this.completionPlayed||this.page?.id!=='castle')return;this.completionPlayed=true;this.completion={elapsed:0,started:false};this.completionProgress.value=0;this.canvas.dataset.completionEffect='active';this.dirty=true;
+  if(this.completionPlayed||this.page?.id!=='castle')return;this.completionPlayed=true;this.completion={elapsed:0,started:false};this.completionProgress.value=0;this.canvas.dataset.completionEffect='active';this.dirty=true;this.onCompletionChange?.();
  }
  stopCompletionSparkle(){
-  if(!this.completion)return;this.completion=null;this.completionProgress.value=-1;this.canvas.dataset.completionEffect='done';this.dirty=true;
+  if(!this.completion)return;this.completion=null;this.completionProgress.value=-1;this.canvas.dataset.completionEffect='done';this.dirty=true;this.onCompletionChange?.();
  }
  updateCompletionSparkle(dt){
   const effect=this.completion;if(!effect||document.hidden||this.paused||this.animation)return;
@@ -452,7 +452,16 @@ export class BookScene{
   if(this.animation&&!this.paused&&!document.hidden){const a=this.animation;a.elapsed+=Math.min(dt,Math.max(0,now-a.started));const p=a.duration?Math.min(1,a.elapsed/a.duration):1;a.update(a.linear?p:smooth(p));if(a.paint){this.renderer.shadowMap.needsUpdate=true;this.dirty=true;}if(p===1){this.animation=null;a.resolve(true);}}
   this.updatePageHint(dt);this.updateCompletionSparkle(dt);if(this.pageFilm?.tick()){this.updatePageFilmMaps();this.dirty=true;}if(this.journeyChapter?.tick()){this.updatePageFilmMaps();this.dirty=true;}
   if(!document.hidden)this.updateReadingFrame(dt,false,turnTime);
-  if(this.dirty){if(this.canCachePageFilm()){this.canvas.dataset.renderPath='film-cache';this.filmCompositor??=new PageFilmCompositor(this.renderer,this.blocks,{background:[this.table,this.contactShadow,this.ribbon],foreground:this.book.children.filter(o=>o!==this.ribbon),completionProgress:this.completionProgress});this.filmCompositor.render(this.scene,this.camera,this.filmMap.value);}else{this.canvas.dataset.renderPath='physical';this.renderer.render(this.scene,this.camera);}this.canvas.dataset.drawCalls=String(this.renderer.info.render.calls);this.canvas.dataset.triangles=String(this.renderer.info.render.triangles);this.canvas.dataset.textures=String(this.renderer.info.memory.textures);this.dirty=false;this.canvas.dataset.renderCount=String((Number(this.canvas.dataset.renderCount)||0)+1);if(this.hint&&this.hint.started===null&&!this.animation)this.hint.started=now;}
+  // Lower the drawing buffer only for the film. Restore the book and the
+  // zoomed-in illustration together, without changing layout or hit testing.
+  const drawing=this.page?.id==='castle'&&this.pageFilm?.video&&!this.pageFilm.quiet&&
+    (!this.pageFilm.complete||this.completion)&&this.bindingMotion==='open';
+  const density=Math.min(devicePixelRatio,drawing?1:1.5);
+  if(this.renderer.getPixelRatio()!==density){
+   this.renderer.setPixelRatio(density);
+   this.filmCompositor?.invalidate();this.dirty=true;
+  }
+  if(this.dirty){if(this.canCachePageFilm()){this.canvas.dataset.renderPath='film-cache';this.filmCompositor??=new PageFilmCompositor(this.renderer,this.blocks,{background:[this.table,this.contactShadow,...this.ribbon.children.filter(o=>o.name!=='bound-ribbon')],foreground:[...this.book.children.filter(o=>o!==this.ribbon),...this.ribbon.children.filter(o=>o.name==='bound-ribbon')],completionProgress:this.completionProgress});this.filmCompositor.render(this.scene,this.camera,this.filmMap.value);}else{this.canvas.dataset.renderPath='physical';this.renderer.render(this.scene,this.camera);}this.canvas.dataset.drawCalls=String(this.renderer.info.render.calls);this.canvas.dataset.triangles=String(this.renderer.info.render.triangles);this.canvas.dataset.textures=String(this.renderer.info.memory.textures);this.dirty=false;this.canvas.dataset.renderCount=String((Number(this.canvas.dataset.renderCount)||0)+1);if(this.hint&&this.hint.started===null&&!this.animation)this.hint.started=now;}
   this.frame=requestAnimationFrame(this.tick);
  }
 }

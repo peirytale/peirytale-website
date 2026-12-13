@@ -18,7 +18,7 @@ export class WorkshopFallback{
   if(!object){this.closeViewer();return;}
   const center=object.polygon.reduce(([x,y],[px,py])=>[x+px/object.polygon.length,y+py/object.polygon.length],[0,0]);
   this.row=['book','fabric'].includes(object.kind)?facing(from,object.approach):facing(object.approach,center);
-  this.point=[...object.approach];this.selected=id;this.objectHints.markVisited(object.kind);this.render();this.onPosition();
+  this.point=[...object.approach];this.selected=id;this.objectHints.markVisited(object.kind);this.render();this.onPosition(true);
   const art=this.root.querySelector('.workshop-fallback-art').getBoundingClientRect();
   const anchor=origin??{x:art.x+(center[0]-room.crop[0])*art.width/room.crop[2],
                        y:art.y+(center[1]-room.crop[1])*art.height/room.crop[3]};

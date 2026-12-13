@@ -45,18 +45,19 @@ export class PageFilm{
   }).catch(error=>{this.initial=null;throw error;});
   return this.initial;
  }
- async prime(downloads){
-  const urls={};this.preloaded=urls;this.priming=true;
-  const available=Object.fromEntries(Object.entries(downloads).map(([name,download])=>[name,download.then(url=>{
-   if(url)urls[name]=url;
-   return url;
-  })]));
+ async download(index){
+  const name='castle-page-'+this.sources[index];
+  // AssetLoader deduplicates background and urgent requests and owns the URLs.
+  this.preloaded[name]=await this.fetchVideo(name);
+ }
+ async prime(fetchVideo){
+  this.fetchVideo=fetchVideo;this.preloaded={};this.priming=true;
   try{
    const preferred=this.sourceIndex;
    for(const index of [preferred,1-preferred]){
-    const url=await available[`castle-page-${this.sources[index]}`];
+    if(index!==preferred)this.triedAlternate=true;
+    try{await this.download(index);}catch{if(this.disposed)return;continue;}
     if(this.disposed)return;
-    if(!url)continue;
     this.sourceIndex=index;
     const decoded=await new Promise(resolve=>{
      const finish=ok=>{clearTimeout(timer);this.video.removeEventListener('loadeddata',loaded);this.video.removeEventListener('error',failed);resolve(ok);};
@@ -66,7 +67,7 @@ export class PageFilm{
      this.assignSource();
     });
     if(decoded){if(!this.complete)this.state='ready';return;}
-    delete urls[`castle-page-${this.sources[index]}`];
+    delete this.preloaded[`castle-page-${this.sources[index]}`];
    }
    this.sourceAssigned=false;
    throw Error('Castle video unavailable');
@@ -126,7 +127,7 @@ export class PageFilm{
   this.sourceAssigned=true;this.state='starting';this.video.src=this.preloaded[`castle-page-${this.sources[this.sourceIndex]}`];this.video.load();this.resetProgress();
  }
  requestPlayback(){
-  if(!this.playWanted||this.policyBlocked||this.pendingSeek!==null||this.playRequest||!this.video.paused)return;
+  if(this.priming||!this.playWanted||this.policyBlocked||this.pendingSeek!==null||this.playRequest||!this.video.paused)return;
   const request={generation:this.generation};this.playRequest=request;this.state='starting';
   let promise;try{promise=this.video.play();}catch(error){promise=Promise.reject(error);}
   Promise.resolve(promise).catch(error=>{
@@ -147,7 +148,7 @@ export class PageFilm{
    // Require the actual final frame timestamp as well as terminal media time.
    if(this.hasDecodedEnd()){this.finishPlayback();return;}
    // The complete blob is local: a decoder stuck before its first frame cannot
-   // be waiting for network data. Try the already-preloaded alternate format.
+   // be waiting for network data. Reuse or fetch the alternate format.
    if(!this.policyBlocked&&(!this.nativePlaying||this.deliveredFrames===0)&&v.currentTime<.05&&now-sample.at>5000){this.recoveries++;this.alternateSource();this.emit();return;}
    if(v.currentTime>sample.time+.01||this.deliveredFrames>sample.frames)this.resetProgress();
    else if(!this.policyBlocked&&v.readyState>=2){
@@ -162,12 +163,24 @@ export class PageFilm{
    if(this.playWanted){this.requestPlayback();this.watchProgress();}
   },500);
  }
- alternateSource(resume=this.video.currentTime){
-  if(this.disposed||this.complete)return;
+ async alternateSource(resume=this.video.currentTime){
+  if(this.disposed||this.complete||this.priming)return;
+  if(this.triedAlternate){this.showFinal('fallback');return;}
   const alternate=1-this.sourceIndex;
-  if(!this.triedAlternate&&this.preloaded?.[`castle-page-${this.sources[alternate]}`]){this.triedAlternate=true;this.sourceIndex=alternate;this.reloads=0;this.assignSource(resume);this.sync();this.emit();}else this.showFinal('fallback');
+  this.triedAlternate=true;
+  this.priming=true;
+  clearTimeout(this.watchTimer);this.watchTimer=null;
+  try{
+   await this.download(alternate);
+   if(this.disposed||this.complete)return;
+   this.sourceIndex=alternate;this.reloads=0;this.assignSource(resume);
+  }catch{
+   if(!this.disposed&&!this.complete)this.showFinal('fallback');
+  }finally{
+   this.priming=false;
+   if(!this.disposed)this.sync();
+  }
  }
-
  restore(){if(this.complete&&this.final)this.copy(this.final);else if(this.video.readyState>=2){this.videoTexture.needsUpdate=true;this.copy(this.videoTexture);}else if(this.border)this.copy(this.blank||this.neutral);}
  dispose(){if(this.disposed)return;this.disposed=true;this.generation++;this.playWanted=false;clearTimeout(this.watchTimer);this.abort.abort();if(this.frameRequest)this.video.cancelVideoFrameCallback(this.frameRequest);this.video.pause();this.videoTexture.dispose();this.video.removeAttribute('src');this.video.load();this.video.remove();this.target.dispose();this.neutral.dispose();this.blank?.dispose();this.final?.dispose();this.border?.dispose();this.geometry.dispose();this.material.dispose();}
 }
