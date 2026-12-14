@@ -56,7 +56,21 @@ export class CastleRig{
    [this.base,this.repair,this.masks,this.footprint]=textures;
    this.backMaterial=new THREE.ShaderMaterial({uniforms:{image:{value:this.repair},masks:{value:this.masks},pageSize:{value:new THREE.Vector2(...config.size)},lightCenter:{value:new THREE.Vector2(...config.doorLight.center)},lightSpread:{value:new THREE.Vector2(...config.doorLight.spread)},lightColor:{value:new THREE.Vector3(...config.doorLight.color.map(c=>c/255))},glow:{value:0},rightGlow:{value:0}},vertexShader:quadVertex,fragmentShader:recessFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.recess=new THREE.Mesh(this.quad,this.backMaterial);this.scene.add(this.recess);
    this.parts=config.parts.map(part=>this.makePart(part));this.parts.forEach(mesh=>this.scene.add(mesh));this.sides=[];this.makeDoorEdge(3);this.makeDoorEdge(4);this.side=this.sides[0];
-   this.finalMaterial=new THREE.ShaderMaterial({uniforms:{base:{value:this.base},paint:{value:this.paint.texture},restPaint:{value:this.restPaint.texture},footprint:{value:this.footprint},restored:{value:true},sourceSize:{value:new THREE.Vector2(...config.sourceSize)},spillAmount:{value:0},seamX:{value:config.doorSeam*.8},hingeX:{value:config.parts[3].root*.8},opening:{value:0},perspective:{value:config.perspective*.8},footY:{value:config.doorLight.spill.footY},spillLength:{value:config.doorLight.spill.length},spillStrength:{value:config.doorLight.spill.strength},spillColor:{value:new THREE.Vector3(...config.doorLight.spill.color.map(c=>c/255))}},vertexShader:quadVertex,fragmentShader:finalFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.finalQuad=new THREE.Mesh(this.quad,this.finalMaterial);this.finalScene.add(this.finalQuad);this.captureRest();this.draw();this.emit();
+   this.finalMaterial=new THREE.ShaderMaterial({uniforms:{base:{value:this.base},paint:{value:this.paint.texture},restPaint:{value:this.restPaint.texture},footprint:{value:this.footprint},restored:{value:true},sourceSize:{value:new THREE.Vector2(...config.sourceSize)},spillAmount:{value:0},seamX:{value:config.doorSeam*.8},hingeX:{value:config.parts[3].root*.8},opening:{value:0},perspective:{value:config.perspective*.8},footY:{value:config.doorLight.spill.footY},spillLength:{value:config.doorLight.spill.length},spillStrength:{value:config.doorLight.spill.strength},spillColor:{value:new THREE.Vector3(...config.doorLight.spill.color.map(c=>c/255))}},vertexShader:quadVertex,fragmentShader:finalFragment,depthTest:false,depthWrite:false,toneMapped:false,blending:THREE.NoBlending});this.finalQuad=new THREE.Mesh(this.quad,this.finalMaterial);this.finalScene.add(this.finalQuad);
+   if(this.renderer.compileAsync){
+    const r=this.renderer;
+    await this.uploadSlot?.();if(this.disposed)return;
+    let p1,p2;
+    const prev=r.getRenderTarget();
+    try{r.setRenderTarget(this.paint);p1=r.compileAsync(this.scene,this.camera);}finally{r.setRenderTarget(prev);}
+    await p1.catch(()=>{});
+    await this.uploadSlot?.();if(this.disposed)return;
+    const prev2=r.getRenderTarget();
+    try{r.setRenderTarget(this.target);p2=r.compileAsync(this.finalScene,this.camera);}finally{r.setRenderTarget(prev2);}
+    await p2.catch(()=>{});
+    if(this.disposed)return;
+   }
+   this.captureRest();this.draw();this.emit();
   });
  }
  // Capture the exact final decoded/composited frame. No re-encoding or endpoint swap.

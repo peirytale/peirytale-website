@@ -67,6 +67,12 @@ export class BookScene{
   this.ribbon=createBookMarker(this.markTexture);this.book.add(this.ribbon);
   this.canvas.dataset.binding='loaded';this.canvas.dataset.bindingGeometry='continuous-cloth';
   document.addEventListener('visibilitychange',()=>{this.lastTick=performance.now();});this.resize=()=>this.fit();window.addEventListener('resize',this.resize);this.fit();this.pose(0);this.setMotion('resting');
+  this.ensureFilmCompositor=()=>{
+   if(!this.filmCompositor&&this.supportsFilmCache){
+    this.filmCompositor=new PageFilmCompositor(this.renderer,this.blocks,{background:[this.table,this.contactShadow,...this.ribbon.children.filter(o=>o.name!=='bound-ribbon')],foreground:[...this.book.children.filter(o=>o!==this.ribbon),...this.ribbon.children.filter(o=>o.name==='bound-ribbon')],completionProgress:this.completionProgress});
+   }
+   return this.filmCompositor;
+  };
   this.ready=this.makeCover().then(()=>this.renderer.compileAsync(this.scene,this.camera)).finally(()=>onReady?.());
   document.fonts?.load('500 68px "Iansui"').catch(()=>{});
   document.fonts?.ready.then(()=>{
@@ -112,7 +118,7 @@ export class BookScene{
   material.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,{pageFilmMap:film.map,pageFilmEnabled:film.enabled,pageFilmTransform:film.transform,completionProgress:this.completionProgress});
    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 filmUv;').replace('#include <begin_vertex>','#include <begin_vertex>\nfilmUv=uv;');
-   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D pageFilmMap;uniform float pageFilmEnabled;uniform vec2 pageFilmTransform;varying vec2 filmUv;\n'+decodePageFilm+completionShader).replace('#include <map_fragment>','#include <map_fragment>\nif(pageFilmEnabled>.5)diffuseColor.rgb*=pageFilmTransmission(texture2D(pageFilmMap,vec2(filmUv.x*pageFilmTransform.x+pageFilmTransform.y,filmUv.y)).rgb);');
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D pageFilmMap;uniform float pageFilmEnabled;uniform vec2 pageFilmTransform;varying vec2 filmUv;\n'+decodePageFilm+completionShader).replace('#include <map_fragment>','#include <map_fragment>\nif(pageFilmEnabled>.5){vec3 filmSample=texture2D(pageFilmMap,vec2(filmUv.x*pageFilmTransform.x+pageFilmTransform.y,filmUv.y)).rgb;diffuseColor.rgb*=pageFilmEnabled>1.5?pageFilmRawTransmission(filmSample):pageFilmTransmission(filmSample);}');
    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`if(pageFilmEnabled>.5)outgoingLight=castleCompletionColor(outgoingLight,vec2(filmUv.x*pageFilmTransform.x+pageFilmTransform.y,filmUv.y));\n#include <opaque_fragment>`);
    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying float bindingDistance;').replace('#include <begin_vertex>',`#include <begin_vertex>\nbindingDistance=(${verso?'1.-uv.x':'uv.x'})*${PAGE_WIDTH.toFixed(8)};`);
    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float bindingDistance;').replace('#include <aomap_fragment>',`#include <aomap_fragment>
@@ -135,10 +141,57 @@ export class BookScene{
   }
   c.putImageData(image,0,0);return canvas;
  }
- mediaTexture(id){return id==='castle'?(this.pageFilm?.adventure?.texture||this.pageFilm?.texture):id==='workshop'&&this.pageFilm?.workshop?(['turning','clearing'].includes(this.pageFilm.mode)?this.pageFilm.texture:this.pageFilm.workshop.loaded?this.pageFilm.workshop.texture:null):id==='journey'&&this.journeyChapter?this.journeyChapter.texture:null;}
- updatePageFilmMaps(){for(const material of this.filmMaterials){const f=material.userData.pageFilm;f.map.value=this.mediaTexture(f.id);f.enabled.value=f.map.value?1:0;}this.filmMap.value=this.mediaTexture(this.page?.id);this.dirty=true;}
- setFilmLayer(material,id,side,verso=false){const f=material.userData.pageFilm;if(!f)return;f.id=id;f.map.value=this.mediaTexture(id);f.enabled.value=f.map.value?1:0;f.transform.value.set(verso?.5:side*.5,verso?0:.5);}
+ mediaTexture(id){return id==='castle'?(this.pageFilm?.adventure?.texture||this.pageFilm?.texture):id==='workshop'?(this.pageFilm?.workshop?(['turning','clearing'].includes(this.pageFilm.mode)?this.pageFilm.texture:this.pageFilm.workshop.loaded?this.pageFilm.workshop.texture:this.workshopPreview||null):this.workshopPreview||null):id==='journey'&&this.journeyChapter?this.journeyChapter.texture:null;}
+ async attachWorkshopPreview(blob){
+  if(this.workshopPreview||!blob)return;
+  const [sx,sy,sw,sh]=[42,42,1360,952],w=960,h=672;
+  let tex=null;
+  if(typeof createImageBitmap==='function'){
+   const bitmap=await createImageBitmap(blob,sx,sy,sw,sh,{resizeWidth:w,resizeHeight:h,imageOrientation:'flipY',premultiplyAlpha:'none'}).catch(()=>null);
+   if(bitmap){
+    tex=new THREE.Texture(bitmap);
+    tex.flipY=false;
+    tex.needsUpdate=true;
+   }
+  }
+  if(!tex){
+   const c=document.createElement('canvas');c.width=w;c.height=h;
+   const ctx=c.getContext('2d');
+   const url=URL.createObjectURL(blob);
+   try{const img=new Image();img.src=url;await img.decode();ctx.drawImage(img,sx,sy,sw,sh,0,0,w,h);}
+   finally{URL.revokeObjectURL(url);}
+   tex=new THREE.CanvasTexture(c);
+  }
+  tex.colorSpace=THREE.NoColorSpace;tex.generateMipmaps=false;tex.minFilter=THREE.LinearFilter;
+  this.workshopPreview=tex;
+  this.canvas.dataset.workshopPreview='true';
+  this.updatePageFilmMaps();
+ }
+ updatePageFilmMaps(){for(const material of this.filmMaterials){const f=material.userData.pageFilm;const map=this.mediaTexture(f.id);f.map.value=map;f.enabled.value=map?(map===this.workshopPreview?2:1):0;}this.filmMap.value=this.mediaTexture(this.page?.id);this.dirty=true;}
+ setFilmLayer(material,id,side,verso=false){const f=material.userData.pageFilm;if(!f)return;f.id=id;const map=this.mediaTexture(id);f.map.value=map;f.enabled.value=map?(map===this.workshopPreview?2:1):0;f.transform.value.set(verso?.5:side*.5,verso?0:.5);}
  attachPageFilm(film){this.pageFilm=film;this.updatePageFilmMaps();this.filmCompositor?.invalidate();this.dirty=true;}
+ warmFilmCompositor(){
+  if(this.filmCompositorWarm||!this.supportsFilmCache||!this.renderer.compileAsync)return this.filmCompositorWarm||Promise.resolve();
+  this.filmCompositorWarm=(async()=>{
+   await this.ready;
+   const comp=this.ensureFilmCompositor();
+   if(!comp||this.renderer.getContext().isContextLost())return;
+   const r=this.renderer,prev=r.getRenderTarget();
+   const light=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:comp.samples,generateMipmaps:false});
+   light.texture.colorSpace=THREE.LinearSRGBColorSpace;
+   const coords=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter,generateMipmaps:false});
+   coords.texture.colorSpace=THREE.NoColorSpace;
+   let p1,p2,p3;
+   try{
+    r.setRenderTarget(light);p1=r.compileAsync(this.scene,this.camera);
+    r.setRenderTarget(coords);p2=r.compileAsync(comp.uvScene,this.camera);
+    r.setRenderTarget(null);p3=r.compileAsync(comp.scene,comp.camera);
+   }finally{r.setRenderTarget(prev);}
+   await Promise.all([p1,p2,p3]).catch(()=>{});
+   light.dispose();coords.dispose();
+  })();
+  return this.filmCompositorWarm;
+ }
  attachJourney(journey){this.journeyChapter=journey;this.updatePageFilmMaps();this.filmCompositor?.invalidate();this.dirty=true;}
  projectPagePoint(x,y){
   this.book.updateWorldMatrix(true,false);
@@ -461,7 +514,7 @@ export class BookScene{
    this.renderer.setPixelRatio(density);
    this.filmCompositor?.invalidate();this.dirty=true;
   }
-  if(this.dirty){if(this.canCachePageFilm()){this.canvas.dataset.renderPath='film-cache';this.filmCompositor??=new PageFilmCompositor(this.renderer,this.blocks,{background:[this.table,this.contactShadow,...this.ribbon.children.filter(o=>o.name!=='bound-ribbon')],foreground:[...this.book.children.filter(o=>o!==this.ribbon),...this.ribbon.children.filter(o=>o.name==='bound-ribbon')],completionProgress:this.completionProgress});this.filmCompositor.render(this.scene,this.camera,this.filmMap.value);}else{this.canvas.dataset.renderPath='physical';this.renderer.render(this.scene,this.camera);}this.canvas.dataset.drawCalls=String(this.renderer.info.render.calls);this.canvas.dataset.triangles=String(this.renderer.info.render.triangles);this.canvas.dataset.textures=String(this.renderer.info.memory.textures);this.dirty=false;this.canvas.dataset.renderCount=String((Number(this.canvas.dataset.renderCount)||0)+1);if(this.hint&&this.hint.started===null&&!this.animation)this.hint.started=now;}
+  if(this.dirty){if(this.canCachePageFilm()){this.canvas.dataset.renderPath='film-cache';this.ensureFilmCompositor().render(this.scene,this.camera,this.filmMap.value,this.filmMap.value===this.workshopPreview);}else{this.canvas.dataset.renderPath='physical';this.renderer.render(this.scene,this.camera);}this.canvas.dataset.drawCalls=String(this.renderer.info.render.calls);this.canvas.dataset.triangles=String(this.renderer.info.render.triangles);this.canvas.dataset.textures=String(this.renderer.info.memory.textures);this.dirty=false;this.canvas.dataset.renderCount=String((Number(this.canvas.dataset.renderCount)||0)+1);if(this.hint&&this.hint.started===null&&!this.animation)this.hint.started=now;}
   this.frame=requestAnimationFrame(this.tick);
  }
 }

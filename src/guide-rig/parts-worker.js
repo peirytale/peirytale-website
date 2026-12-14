@@ -1,9 +1,13 @@
 import {GuideSourceParts} from './source-parts.js';
 import {authoredViews} from './views.js';
 
+const viewOrder=[6,5,7,4,0,3,1,2];
+
 self.onmessage=({data:images})=>{
  const parts=new GuideSourceParts(...images);
- for(const def of authoredViews){
+ for(const row of viewOrder){
+  const def=authoredViews[row];
+  if(!def)continue;
   const transfers=[];
   function pack(value){
    if(value instanceof OffscreenCanvas){

@@ -39,7 +39,7 @@ export class CastleAdventure{
   const travel=perspectiveTravel(roundedRoute(config.route,config.cornerRadius),config.route[0][2],config.perspectiveSpeedPower);
   this.route=travel.route;this.lengths=travel.lengths;this.travelTimes=travel.times;
   this.totalLength=this.lengths.at(-1);this.totalTravelTime=this.travelTimes.at(-1);
-  const load=async(blob,name)=>{const url=blob?URL.createObjectURL(blob):`${import.meta.env.BASE_URL}assets/${name}`;try{const t=await new THREE.TextureLoader().loadAsync(url);t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;return t;}finally{if(blob)URL.revokeObjectURL(url);}};
+  const load=async(blob,name)=>{const url=blob?URL.createObjectURL(blob):`${import.meta.env.BASE_URL}assets/${name}`;try{const t=await new THREE.TextureLoader().loadAsync(url);t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;await t.image?.decode?.().catch(()=>{});return t;}finally{if(blob)URL.revokeObjectURL(url);}};
   this.ready=Promise.allSettled([load(atlasBlob,config.atlas),load(flowBlob,config.flowAtlas),load(repairBlob,config.repairAtlas),load(runBlob,config.runAtlas)]).then(async results=>{
    const failed=results.find(result=>result.status==='rejected');
    if(this.disposed||failed){

@@ -6,6 +6,11 @@ vec3 pageFilmTransmission(vec3 encoded){
  vec3 delta=(encoded*255.-128.)/127.;
  delta*=smoothstep(vec3(.7/127.),vec3(1.7/127.),abs(delta));
  return max(vec3(0.),vec3(1.)+delta);
+}
+vec3 pageFilmRawTransmission(vec3 srgb){
+ vec3 lin=mix(srgb/12.92,pow((srgb+.055)/1.055,vec3(2.4)),step(vec3(.04045),srgb));
+ vec3 encoded=clamp((128.+127.*(lin/vec3(.9911021,.8962694,.8069523)-1.))/255.,0.,1.);
+ return pageFilmTransmission(encoded);
 }`;
 // Readable four-point warm glints with a brief luminous hold. Shared by resting and physical paper.
 export const completionShader=`

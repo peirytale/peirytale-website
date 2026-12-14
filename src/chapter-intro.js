@@ -78,6 +78,8 @@ export class ChapterIntro{
   this.root.dataset.chapter=chapterId;
   this.root.dataset.state='showing';
   this.root.style.opacity='0';
+  this.lastLayout=null;
+  this.lastPortrait=null;
   this.position();
   const t=entry[this.lang()];
   this.announce?.(t.line?`${t.label} ${t.line}`:t.label);
@@ -135,6 +137,10 @@ export class ChapterIntro{
  }
  position(){
   if(this.root.hidden)return;
+  const portrait=this.stage.dataset.readingPortrait;
+  if(this.book&&this.lastLayout===this.book.layout&&this.lastPortrait===portrait)return;
+  this.lastLayout=this.book?.layout??null;
+  this.lastPortrait=portrait;
   const box=spreadOverlayBox(this.stage,this.book);
   if(!box)return;
   Object.assign(this.root.style,{
@@ -165,6 +171,8 @@ export class ChapterIntro{
   this.active=false;
   this.chapterId=null;
   this.renderedKey=null;
+  this.lastLayout=null;
+  this.lastPortrait=null;
   this.onDone=null;
   this.onProgress=null;
   this.elapsed=0;

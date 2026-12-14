@@ -72,8 +72,11 @@ async function loadRoomTexture(blob,gpuOnly){
   }catch{/* The regular texture loader remains available. */}
  }
  const url=URL.createObjectURL(blob);
- try{return await new THREE.TextureLoader().loadAsync(url);}
- finally{URL.revokeObjectURL(url);}
+ try{
+  const texture=await new THREE.TextureLoader().loadAsync(url);
+  await texture.image?.decode?.().catch(()=>{});
+  return texture;
+ }finally{URL.revokeObjectURL(url);}
 }
 function disposeRoomTexture(texture){texture.dispose();texture.image.close?.();}
 // Triangulated projected surfaces preserve source shading and depth.
@@ -90,7 +93,8 @@ export class WorkshopScene{
  constructor(renderer,loader,onFrame=()=>{}){
   this.renderer=renderer;this.loader=loader;this.onFrame=onFrame;this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(room.crop[0],room.crop[0]+room.crop[2],-room.crop[1],-room.crop[1]-room.crop[3],1,4000);this.camera.position.z=2000;
   const gl=renderer.getContext(),samples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA8,gl.SAMPLES);this.target=new THREE.WebGLRenderTarget(960,672,{depthBuffer:true,samples:Math.max(0,...Array.from(samples||[]).filter(n=>n<=4)),generateMipmaps:false});this.target.texture.colorSpace=THREE.NoColorSpace;
-  this.paint=this.target.clone();this.rest=this.target.clone();this.reference=this.target.clone();this.erase=this.target.clone();
+  this.paint=this.target.clone();this.rest=this.target.clone();this.erase=this.target.clone();
+  this.reference=new THREE.WebGLRenderTarget(960,672,{depthBuffer:false,samples:0,generateMipmaps:false});this.reference.texture.colorSpace=THREE.NoColorSpace;
   // Each replacement reveals the clean plate only through the original
   // object's fixed footprint, then composites its visual over the room.
   this.eraseScene=new THREE.Scene();this.eraseNodes=new Map();this.eraseMaterial=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
@@ -133,18 +137,31 @@ export class WorkshopScene{
   this.hintContext=null;
   this.hintTexture=null;
  }
- async prepare(background=false){
+ async prepare(background=false,{deferHints=false}={}){
   if(!background)this.prioritizePreparation?.();
   if(this.ready)return this.ready;
   const demand=new Promise(resolve=>{this.prioritizePreparation=resolve;});
-  const yieldForAnimation=()=>background?Promise.race([idle(),demand]):Promise.resolve();
+  const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  const yieldForAnimation=()=>background?Promise.race([idle(),demand]):nextFrame();
   const assets=room.assets.map(async (name,index)=>{
    const texture=await loadRoomTexture(await this.loader.load(name),index<2);
    texture.colorSpace=THREE.NoColorSpace;
    texture.anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());
    return texture;
   });
-  this.ready=Promise.allSettled([...assets,loadHintAssets()]).then(async results=>{
+  const attachHints=hintAssets=>{
+   if(this.disposed||!hintAssets)return;
+   this.textures.push(hintAssets.texture);
+   this.hintTexture=hintAssets.texture;
+   this.hintContext=hintAssets.context;
+   this.hintLayers=hintAssets.layers;
+   this.paintHints();
+   this.compositeMaterial.uniforms.hints.value=this.hintTexture;
+   this.dirty=true;
+   if(this.loaded)this.onFrame();
+  };
+  const jobs=deferHints?assets:[...assets,loadHintAssets()];
+  this.ready=Promise.allSettled(jobs).then(async results=>{
    const values=results.filter(r=>r.status==='fulfilled').map(r=>r.value),failed=results.find(r=>r.status==='rejected');
    if(this.disposed||failed){
     for(const value of values){
@@ -153,24 +170,43 @@ export class WorkshopScene{
     }
     if(failed)throw failed.reason;return;
    }
-   const [source,background,dressAtlas,hintAssets]=values;
-   this.textures=[source,background,dressAtlas,hintAssets.texture];
-   this.hintTexture=hintAssets.texture;
-   this.hintContext=hintAssets.context;
-   this.hintLayers=hintAssets.layers;
-   this.paintHints();
-   this.compositeMaterial.uniforms.hints.value=this.hintTexture;
+   const [source,backgroundTex,dressAtlas,hintAssets]=values;
+   this.textures=[source,backgroundTex,dressAtlas];
    dressAtlas.generateMipmaps=false;dressAtlas.minFilter=THREE.LinearFilter;
    this.dressAtlas=dressAtlas;
-   this.source=source;this.background=background;
+   this.source=source;this.background=backgroundTex;
+   if(hintAssets)attachHints(hintAssets);
+   await yieldForAnimation();if(this.disposed)return;
+   this.renderer.initTexture(source);
+   await yieldForAnimation();if(this.disposed)return;
+   this.renderer.initTexture(backgroundTex);
    await yieldForAnimation();if(this.disposed)return;
    this.build();
    await yieldForAnimation();if(this.disposed)return;
+   if(this.renderer.compileAsync){
+    const r=this.renderer,prev=r.getRenderTarget();
+    const prevComposite=this.composite.visible;
+    const actorVis=this.actors.children.map(c=>[c,c.visible]);
+    this.composite.visible=true;
+    for(const [c] of actorVis)c.visible=true;
+    let p1,p2;
+    try{
+     r.setRenderTarget(this.rest);p1=r.compileAsync(this.scene,this.camera);
+     r.setRenderTarget(this.target);p2=r.compileAsync(this.actorScene,this.camera);
+    }finally{r.setRenderTarget(prev);this.composite.visible=prevComposite;for(const [c,v] of actorVis)c.visible=v;}
+    await Promise.all([p1,p2]).catch(()=>{});
+    await yieldForAnimation();if(this.disposed)return;
+   }
    this.prepareBaseline();
    await yieldForAnimation();if(this.disposed)return;
    this.loaded=true;
    // The baked room already supplies the reveal while no character is drawn.
    if(background)this.onFrame();else this.draw();
+   // Glow hints only fade in after the 3.45s intro + outfit change, so rasterizing
+   // the 4 full-page Gaussian blur SVGs after the room is visible keeps opening smooth.
+   if(deferHints&&!this.hintTexture){
+    this.hintsReady=idle().then(()=>this.disposed?null:loadHintAssets()).then(attachHints).catch(console.warn);
+   }
   }).catch(e=>{this.textures.forEach(disposeRoomTexture);this.textures=[];this.disposeHintLayers();this.ready=null;throw e;}).finally(()=>{this.prioritizePreparation=null;});return this.ready;
  }
  material(image,edge=0){const m=new THREE.ShaderMaterial({uniforms:{image:{value:image},paper:{value:paper},edge:{value:edge},fabric:{value:false}},vertexShader:vertex,fragmentShader:fragment,side:THREE.DoubleSide,toneMapped:false,transparent:true,blending:THREE.NormalBlending});this.materials.push(m);return m;}
@@ -191,13 +227,24 @@ export class WorkshopScene{
    // The erase mask uses the source contour independently of replacement UVs.
    const erase=new THREE.Mesh(geometry,this.eraseMaterial);erase.position.copy(node.position);erase.visible=false;this.eraseNodes.set(data.id,erase);this.eraseScene.add(erase);
   }
+  this.referenceScene??=new THREE.Scene();
+  if(!this.referenceMesh){
+   this.referenceMesh=new THREE.Mesh(surface([[0,0,0],[1445,0,0],[1445,1088,0],[0,1088,0]]),this.material(this.source));
+   this.referenceScene.add(this.referenceMesh);
+  }
  }
  renderTo(target,scene=this.scene,camera=this.camera,{clear=true,background=0x808080,opacity=1}={}){const r=this.renderer,previous=r.getRenderTarget(),auto=r.autoClear,color=r.getClearColor(new THREE.Color()),alpha=r.getClearAlpha(),shadowAuto=r.shadowMap.autoUpdate,shadowNeeds=r.shadowMap.needsUpdate;try{r.autoClear=clear;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=false;r.setClearColor(background,opacity);r.setRenderTarget(target);r.render(scene,camera);}finally{r.setRenderTarget(previous);r.setClearColor(color,alpha);r.autoClear=auto;r.shadowMap.autoUpdate=shadowAuto;r.shadowMap.needsUpdate=shadowNeeds;}}
- prepareBaseline(){
+ renderRest(){
   const visible=[...this.nodes.values()].map(n=>[n,n.visible]);for(const [n] of visible)n.visible=false;
   this.renderTo(this.rest);
-  this.referenceScene??=new THREE.Scene();if(!this.referenceMesh){this.referenceMesh=new THREE.Mesh(surface([[0,0,0],[1445,0,0],[1445,1088,0],[0,1088,0]]),this.material(this.source));this.referenceScene.add(this.referenceMesh);}this.renderTo(this.reference,this.referenceScene);
   for(const [n,v] of visible)n.visible=v;
+ }
+ renderReference(){
+  this.referenceScene??=new THREE.Scene();if(!this.referenceMesh){this.referenceMesh=new THREE.Mesh(surface([[0,0,0],[1445,0,0],[1445,1088,0],[0,1088,0]]),this.material(this.source));this.referenceScene.add(this.referenceMesh);}this.renderTo(this.reference,this.referenceScene);
+ }
+ prepareBaseline(){
+  this.renderRest();
+  this.renderReference();
  }
  draw(){if(!this.loaded||!this.dirty||this.disposed)return false;
   const active=new Set([...this.visuals].filter(([,visual])=>{

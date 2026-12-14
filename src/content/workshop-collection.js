@@ -15,6 +15,16 @@ export const labels = {
   storySources: words('故事取材', 'From Pei’s journal'),
   original: words('閱讀 Pei 的原文', 'Read Pei’s original post'),
   failed: words('影像未能載入', 'The image could not be loaded'), retry: words('再試一次', 'Try again'),
+  quickBrowse: words('快速瀏覽', 'Quick browse'),
+  backToBrowse: words('回到快速瀏覽', 'Back to quick browse'),
+  inspectBook: words('細看這本書', 'Inspect this book'),
+  inspectFabric: words('細看這塊布', 'Inspect this fabric'),
+  browseScrubber: words('快速捲動藏品', 'Browse collection'),
+  loupeOpen: words('放大鏡', 'Loupe'),
+  loupeClose: words('收起放大鏡', 'Close loupe'),
+  loupeFront: words('封面', 'Front'),
+  loupeBack: words('封底', 'Back'),
+  loupeAria: words('放大鏡檢視區，可移動指標、觸控滑動或按方向鍵細看布面紋理', 'Magnifying loupe view, move with pointer, touch, or arrow keys to inspect cloth details'),
 };
 
 export const dresses = [

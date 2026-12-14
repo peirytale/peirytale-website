@@ -1,10 +1,12 @@
 import {idle} from '../idle.js';
 import {collections, journal, labels, shelf} from '../content/workshop-collection.js';
 import {teacupCopy} from '../content/teacup-dress.js';
+import {AtelierLoupe} from './atelier-loupe.js';
 import {bookBookmarkMarkup} from './book-bookmark.js';
 import {brightenBookTexture,clearBrightenedBookTextures,getBrightenedBookTexture} from './book-tone.js';
 import {paintGarment,preloadGarmentMesh,warmGarment} from './garment.js';
 import {objects} from './layout.js';
+import {PocketLibrary} from './pocket-library.js';
 import './collection-viewer.css';
 
 const original = (name, ext='webp') => import.meta.env.BASE_URL+'assets/collection-'+name+'.'+ext;
@@ -12,6 +14,9 @@ const postUrl = id => 'https://www.instagram.com/peirytale2026/p/'+id+'/';
 const source = (id, label) => '<a class="original-post" target="_blank" rel="noopener noreferrer" href="'+postUrl(id)+'"><span class="post-seal" aria-hidden="true">✿</span><span>'+label+'</span><span class="post-arrow" aria-hidden="true">›</span></a>';
 const motionPreference = () => matchMedia('(prefers-reduced-motion: reduce)');
 const entryIndex=(items,id)=>Math.max(0,items.findIndex(item=>item.id===(shelf[id]||id)));
+const hasPocketBrowse=kind=>kind==='book'||kind==='fabric';
+const loupeIcon='<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.3"/><path d="M12.8 12.8 17 17"/><path class="loupe-glint" d="M6.5 6.8a3.2 3.2 0 0 1 2.4-1.2"/></svg>';
+const shelfIcon='<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.2" y="5.2" width="4.1" height="10" rx="1.1" transform="rotate(-10 4.2 10.2)"/><rect x="7.8" y="3.5" width="4.4" height="11.6" rx="1.1"/><rect x="13.7" y="5.2" width="4.1" height="10" rx="1.1" transform="rotate(10 15.7 10.2)"/><path d="M2 16.8h16"/></svg>';
 
 // Keep compressed bytes, not a full set of decoded photo surfaces. Blob URLs
 // also prevent a second range request when a journal video starts playing.
@@ -43,20 +48,28 @@ export function preloadCollectionEntry(kind,id,signal){
   const cover=loadCollectionMedia(original(item.texture||item.id+(item.video?'-poster':'')),signal,'high');
   const back=item.back&&loadCollectionMedia(original(item.back),signal,'high');
   if(kind==='book'&&!signal.aborted){
-    // Retain only the selected book's two decoded surfaces. The remaining
-    // shelf stays compressed until the reader selects another book.
+    // Retain the selected book's decoded surfaces and warm visible shelf neighbors
+    // during the walk so Pocket Library opens bright with zero dim-to-bright flash.
     if(bookPreview?.id!==item.id)bookPreview={id:item.id,images:new Map()};
     const preview=bookPreview;
-    for(const [name,request] of [[item.texture,cover],[item.back,back]])request?.then(url=>{
-      if(!url||signal.aborted||bookPreview!==preview)return;
+    const warmFace=(name,request,retain)=>request?.then(url=>{
+      if(!url||signal.aborted)return;
       return brightenBookTexture(name,url).then(bright=>{
-        if(!bright||signal.aborted||bookPreview!==preview||preview.images.has(bright))return;
+        if(!retain||!bright||signal.aborted||bookPreview!==preview||preview.images.has(bright))return;
         const image=new Image();
         preview.images.set(bright,image);
         image.src=bright;
         return image.decode().catch(()=>preview.images.delete(bright));
       });
     }).catch(()=>{/* The viewer can still use the cover URL directly. */});
+    warmFace(item.texture,cover,true);
+    warmFace(item.back,back,true);
+    const idx=entryIndex(items,id);
+    for(const offset of [-1,1,-2,2,-3,3]){
+      const neighbor=items[idx+offset];
+      if(!neighbor||signal.aborted)continue;
+      warmFace(neighbor.texture,loadCollectionMedia(original(neighbor.texture),signal,'low'),false);
+    }
     return;
   }
   Promise.all([cover,back]).then(([local])=>{
@@ -169,7 +182,14 @@ export class CollectionViewer {
         const video=button.closest('figure').querySelector('video');
         video.play().catch(()=>{video.controls=true;button.hidden=true;video.focus();});
       }
-      if(button.hasAttribute('data-step'))this.step(Number(button.dataset.step));
+      if(button.hasAttribute('data-step')){
+        if(this.browseMode)this.pocket?.step(Number(button.dataset.step));
+        else this.step(Number(button.dataset.step));
+      }
+      if(button.hasAttribute('data-collection-browse'))this.setBrowseMode(true);
+      if(button.hasAttribute('data-collection-inspect'))this.setBrowseMode(false);
+      if(button.hasAttribute('data-loupe-toggle'))this.toggleLoupe();
+      if(button.hasAttribute('data-loupe-side'))this.setLoupeSide(button.dataset.loupeSide);
       if(button.hasAttribute('data-teacup-outfit'))onOutfit();
       if(button.hasAttribute('data-rotate')){
         const view=button.closest('.object-figure').querySelector('[data-view]');
@@ -202,18 +222,34 @@ export class CollectionViewer {
         }
         return;
       }
-      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.dismiss();return;}
+      if(e.key==='Escape'){
+        e.preventDefault();e.stopPropagation();
+        if(this.loupeOpen){
+          this.toggleLoupe(false);
+          this.panel.querySelector('[data-loupe-toggle]')?.focus({preventScroll:true});
+          return;
+        }
+        this.dismiss();return;
+      }
+      if(e.target.closest('.loupe-canvas'))return;
       const view=e.target.closest('[data-view]');
       if(view){
         const move={ArrowLeft:[-.18,0],ArrowRight:[.18,0],ArrowUp:[0,-.14],ArrowDown:[0,.14]}[e.key];
         if(move){e.preventDefault();e.stopPropagation();this.rotate(Number(view.dataset.view),...move);return;}
         if(e.key==='Home'){e.preventDefault();this.poses[+view.dataset.view]=this.initialPoses()[+view.dataset.view];this.queuePaint();}
       }
+      if(this.browseMode&&!e.target.closest('.pocket-range')){
+        if(['ArrowRight','ArrowLeft'].includes(e.key)){
+          e.preventDefault();e.stopPropagation();this.pocket?.step(e.key==='ArrowRight'?1:-1);
+        }
+        return;
+      }
       if(!e.target.closest('video')&&['ArrowRight','ArrowLeft'].includes(e.key)){
         e.preventDefault();e.stopPropagation();this.step(e.key==='ArrowRight'?1:-1);
       }else if(e.target.closest('video'))e.stopPropagation();
     });
     this.layer.addEventListener('pointerdown',e=>{
+      if(this.loupeOpen)return;
       const view=e.target.closest('[data-view]');
       if(!view||e.button!==0||!e.isPrimary)return;
       this.drag={id:e.pointerId,view:Number(view.dataset.view),x:e.clientX,y:e.clientY};
@@ -260,6 +296,8 @@ export class CollectionViewer {
     this.cancelClosing();this.origin=origin;this.cancelTurn();
     const items=collections[object.kind];
     this.object=object;this.items=items;this.index=entryIndex(items,object.id);
+    this.browseMode=hasPocketBrowse(object.kind);
+    this.loupeOpen=false;this.loupeSide='front';
     this.lang=lang;this.outfit=outfit;this.locked=locked;this.poses=this.initialPoses();
     this.layer.hidden=false;
     if(object.kind==='dress')this.layer.dispatchEvent(new CustomEvent('workshop:wardrobe',{bubbles:true}));
@@ -290,9 +328,60 @@ export class CollectionViewer {
     }
     this.queuePaint();
   }
+  disposeInteractions(){
+    this.pocket?.dispose();this.pocket=null;
+    this.loupe?.dispose();this.loupe=null;
+  }
   clear(){
-    this.cancelClosing();this.cancelTurn();this.stopOpening();this.layer.hidden=true;this.stopMedia();this.panel.replaceChildren();this.object=null;this.drag=null;
+    this.cancelClosing();this.cancelTurn();this.stopOpening();this.disposeInteractions();
+    this.layer.hidden=true;this.stopMedia();this.panel.replaceChildren();this.object=null;this.drag=null;
+    this.browseMode=false;this.loupeOpen=false;this.loupeSide='front';
     this.observer.disconnect();cancelAnimationFrame(this.frame);this.frame=0;
+  }
+  setBrowseMode(browse){
+    if(!this.object||!hasPocketBrowse(this.object.kind)||this.browseMode===browse)return;
+    this.cancelTurn();
+    this.browseMode=browse;
+    if(browse){this.loupeOpen=false;this.loupeSide='front';}
+    else{this.poses=this.initialPoses();}
+    this.render();
+    if(!motionPreference().matches){
+      const body=this.panel.querySelector('.collection-body');
+      body?.animate(
+        browse
+          ? [{opacity:0.25,transform:'scale(.975)'},{opacity:1,transform:'none'}]
+          : [{opacity:0.25,transform:'scale(1.02)'},{opacity:1,transform:'none'}],
+        {duration:220,easing:'cubic-bezier(.22,.65,.28,1)'}
+      );
+    }
+    if(browse){
+      this.panel.querySelector('.pocket-card[data-active="true"]')?.focus({preventScroll:true});
+    }else{
+      this.panel.querySelector('[data-collection-browse]')?.focus({preventScroll:true});
+    }
+  }
+  toggleLoupe(force){
+    if(!this.object||!hasPocketBrowse(this.object.kind)||this.browseMode)return;
+    const next=typeof force==='boolean'?force:!this.loupeOpen;
+    if(this.loupeOpen===next)return;
+    this.cancelTurn();
+    this.loupeOpen=next;
+    if(next&&this.object.kind==='book'){
+      const yaw=this.poses?.[0]?.[0]??0;
+      this.loupeSide=Math.cos(yaw)<0?'back':'front';
+    }
+    this.render();
+    if(next){
+      requestAnimationFrame(()=>this.panel.querySelector('.loupe-canvas')?.focus({preventScroll:true}));
+    }else{
+      this.panel.querySelector('[data-loupe-toggle]')?.focus({preventScroll:true});
+    }
+  }
+  setLoupeSide(side){
+    if(!this.loupeOpen||this.object?.kind!=='book'||this.loupeSide===side)return;
+    this.loupeSide=side==='back'?'back':'front';
+    this.render();
+    this.panel.querySelector('[data-loupe-side="'+this.loupeSide+'"]')?.focus({preventScroll:true});
   }
   stopMedia(root=this.panel){
     const video=root.querySelector('video');
@@ -389,7 +478,7 @@ export class CollectionViewer {
     const images=this.object.kind==='book'?[bookAsset(current.texture),bookAsset(current.back)]:
       current.video?[asset(current.id+'-poster')]:[];
     for(const url of images){const img=new Image();img.src=url;loads.push(img.decode());}
-    if(this.object.kind==='book')loads.push(this.ensureBookBrightness(current,incoming));
+    if(this.object.kind==='book'&&!this.loupeOpen)loads.push(this.ensureBookBrightness(current,incoming));
     if(this.object.kind==='dress')loads.push(this.paintViews());
     await Promise.allSettled(loads);
     if(this.turn!==turn)return;
@@ -411,7 +500,10 @@ export class CollectionViewer {
     const queued=turn.queued;
     this.cancelTurn();
     if(queued%this.items.length)this.step(queued);
-    else this.playVisibleVideo();
+    else{
+      this.playVisibleVideo();
+      if(this.loupeOpen)this.mountLoupe();
+    }
   }
   counter(){
     return (this.index+1)+' / '+this.items.length+'<span class="sr-only"> · '+this.items[this.index].name[this.lang]+'</span>';
@@ -431,8 +523,22 @@ export class CollectionViewer {
     const pose=this.poses[index];
     pose[0]+=x;pose[1]=Math.max(-1.15,Math.min(1.15,pose[1]+y));this.queuePaint();
   }
+  loupeControlsMarkup(kind){
+    const t=this.lang,open=this.loupeOpen;
+    const label=open?labels.loupeClose[t]:labels.loupeOpen[t];
+    const sideSwitch=kind==='book'&&open
+      ? '<div class="loupe-sides" role="group"><button type="button" class="loupe-side-btn" data-loupe-side="front" aria-pressed="'+(this.loupeSide==='front')+'">'+labels.loupeFront[t]+'</button><button type="button" class="loupe-side-btn" data-loupe-side="back" aria-pressed="'+(this.loupeSide==='back')+'">'+labels.loupeBack[t]+'</button></div>'
+      : '';
+    return '<div class="loupe-controls"><button type="button" class="loupe-toggle" data-loupe-toggle aria-pressed="'+open+'" aria-label="'+label+'" title="'+label+'">'+loupeIcon+'<span>'+label+'</span></button>'+sideSwitch+'</div>';
+  }
   view(item,index){
     const t=this.lang,kind=this.object.kind;
+    if(kind==='book'&&this.loupeOpen){
+      const texName=this.loupeSide==='back'?item.back:item.texture;
+      const brightUrl=getBrightenedBookTexture(texName);
+      const flatUrl=brightUrl||asset(texName);
+      return '<figure class="object-figure is-loupe-active"><div class="loupe-book-stage"><div class="loupe-book-flat" data-side="'+this.loupeSide+'" data-item="'+item.id+'"><img src="'+flatUrl+'"'+(brightUrl?'':' data-book-tone="pending"')+' alt="'+item.name[t]+'" draggable="false"><span class="loupe-book-crease" aria-hidden="true"></span></div></div>'+this.loupeControlsMarkup('book')+'</figure>';
+    }
     const caption=labels[index?'back':'front'][t];
     let content='<canvas aria-hidden="true"></canvas>';
     if(kind==='book'){
@@ -444,9 +550,45 @@ export class CollectionViewer {
     }
     const starlight=kind==='dress'?'<span class="dress-starlight" aria-hidden="true"><i></i><i></i><i></i><i></i></span>':'';
     const arrow=(direction,label)=>`<button type="button" class="object-rotate" data-rotate="${direction}" aria-label="${label[t]}"><svg viewBox="0 0 64 72" aria-hidden="true"><path d="M51 11C27 13 16 25 16 39c0 10 6 16 17 19m-8-8 9 9-12 3"/></svg></button>`;
+    const loupeBtn=kind==='book'?this.loupeControlsMarkup('book'):'';
     return '<figure class="object-figure">'+starlight+'<div class="object-turntable" data-view="'+index+'" tabindex="0" role="group" aria-label="'+item.name[t]+' · '+caption+'" aria-describedby="collection-rotation">'+content+'</div>'+
-      '<span id="collection-rotation" class="sr-only">'+labels.rotate[t]+' · '+labels.keyboard[t]+'</span>'+arrow(-1,labels.rotateLeft)+arrow(1,labels.rotateRight)+
+      '<span id="collection-rotation" class="sr-only">'+labels.rotate[t]+' · '+labels.keyboard[t]+'</span>'+arrow(-1,labels.rotateLeft)+arrow(1,labels.rotateRight)+loupeBtn+
       '<button type="button" class="object-reset" data-reset aria-label="'+labels.reset[t]+'" title="'+labels.reset[t]+'">↺</button></figure>';
+  }
+  mountLoupe(){
+    this.loupe?.dispose();this.loupe=null;
+    if(!this.loupeOpen||this.browseMode||!this.object)return;
+    const kind=this.object.kind,item=this.items[this.index];
+    if(kind==='fabric'){
+      const stage=this.panel.querySelector(':scope > .collection-body .cloth-study');
+      const img=stage?.querySelector('.swatch-mount img');
+      if(!stage||!img)return;
+      this.loupe=new AtelierLoupe(stage,img,{
+        kind:'fabric',itemId:item.id,textureId:item.texture,
+        url:asset(item.texture),alreadyBright:false,lang:this.lang,labels,fitCover:true,
+      });
+    }else if(kind==='book'){
+      const stage=this.panel.querySelector(':scope > .collection-body .object-figure');
+      const img=stage?.querySelector('.loupe-book-flat img');
+      if(!stage||!img)return;
+      const texName=this.loupeSide==='back'?item.back:item.texture;
+      const brightUrl=getBrightenedBookTexture(texName);
+      const url=brightUrl||asset(texName);
+      this.loupe=new AtelierLoupe(stage,img,{
+        kind:'book',itemId:item.id,textureId:texName,
+        url,alreadyBright:Boolean(brightUrl),lang:this.lang,labels,fitCover:this.loupeSide==='back',
+      });
+      if(!brightUrl){
+        brightenBookTexture(texName,asset(texName)).then(bUrl=>{
+          if(!bUrl||!img.isConnected||!this.loupeOpen||this.items?.[this.index]?.id!==item.id)return;
+          const activeTex=this.loupeSide==='back'?item.back:item.texture;
+          if(activeTex!==texName)return;
+          img.src=bUrl;
+          delete img.dataset.bookTone;
+          this.mountLoupe();
+        }).catch(()=>{});
+      }
+    }
   }
   render(){
     const {lang:t,object,items,index,panel}=this,kind=object.kind,item=items[index];
@@ -454,32 +596,70 @@ export class CollectionViewer {
     const focus=panel.contains(active)?Array.from(active.attributes).find(a=>a.name.startsWith('data-')):null;
     const model=kind==='dress'||kind==='book';
     const category=labels[kind][t], title=kind==='machine'?journal[t]:item.name[t];
-    this.stopMedia();this.observer.disconnect();
+    this.stopMedia();this.observer.disconnect();this.disposeInteractions();
     const control=(step,dir)=>'<button type="button" class="pager-btn" data-step="'+step+'" aria-label="'+labels[step<0?'previous':'next'][t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+(dir<0?'M12.5 4.5 7 10l5.5 5.5':'M7.5 4.5 13 10l-5.5 5.5')+'"/></svg></button>';
     const nav='<div class="collection-pager">'+control(-1,-1)+'<output aria-live="polite" aria-atomic="true">'+this.counter()+'</output>'+control(1,1)+'</div>';
     let body;
-    if(model){
+    if(this.browseMode&&hasPocketBrowse(kind)){
+      body='<div class="pocket-host"></div>';
+    }else if(model){
       body='<div class="collection-views">'+this.view(item,0)+'</div>'+
         (item.note?'<div class="collection-note"><p>'+item.note[t]+'</p></div>':'');
     }else if(kind==='fabric'){
-      body='<figure class="cloth-study"><div class="swatch-mount"><span class="swatch-pin" aria-hidden="true"></span><img src="'+asset(item.texture)+'" alt="'+item.name[t]+'"></div></figure>';
+      body='<figure class="cloth-study'+(this.loupeOpen?' is-loupe-active':'')+'"><div class="swatch-mount"><span class="swatch-pin" aria-hidden="true"></span><img src="'+asset(item.texture)+'" alt="'+item.name[t]+'"></div>'+this.loupeControlsMarkup('fabric')+'</figure>';
     }else{
       body='<div class="journal-spread"><figure class="journal-media">'+this.mediaMarkup(item)+'</figure><article class="journal-copy">'+this.storyMarkup(item)+'</article></div>';
     }
     const outfit=item.id==='dress-teacups'?'<button type="button" data-teacup-outfit '+(this.outfit?'hidden disabled':this.locked?'disabled':'')+'>'+teacupCopy[t].wear+'</button>':'';
-    const originalLink=kind!=='fabric'&&item.source?source(item.source,labels.original[t]):'';
+    const originalLink=!this.browseMode&&kind!=='fabric'&&item.source?source(item.source,labels.original[t]):'';
+    const inspectBtn=this.browseMode&&hasPocketBrowse(kind)
+      ? '<button type="button" class="collection-inspect-btn" data-collection-inspect><span aria-hidden="true">✦</span><span>'+labels[kind==='book'?'inspectBook':'inspectFabric'][t]+'</span><span aria-hidden="true">›</span></button>'
+      : '';
+    const backBrowseBtn=!this.browseMode&&hasPocketBrowse(kind)
+      ? '<button type="button" class="collection-browse-btn" data-collection-browse aria-label="'+labels.backToBrowse[t]+'" title="'+labels.backToBrowse[t]+'">'+shelfIcon+'<span>'+labels.quickBrowse[t]+'</span></button>'
+      : '';
     panel.dataset.collection=kind;
     panel.dataset.item=item.id;
-    panel.innerHTML='<div class="collection-head"><div><span class="collection-category"><span aria-hidden="true">✦</span>'+category+'</span><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div><button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9"/></svg></button></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+originalLink+outfit+nav+'</div>';
+    panel.dataset.viewMode=this.browseMode?'browse':'detail';
+    panel.dataset.loupe=this.loupeOpen?'open':'closed';
+    panel.innerHTML='<div class="collection-head"><span class="collection-category"><span aria-hidden="true">✦</span>'+category+'</span><div class="collection-head-actions">'+backBrowseBtn+'<button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9"/></svg></button></div><div class="collection-title-wrap"><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+inspectBtn+originalLink+outfit+nav+'</div>';
     if(!this.turn)this.playVisibleVideo();
     this.views=[...panel.querySelectorAll('[data-view]')];
-    if(kind==='dress'){
+    if(this.browseMode&&hasPocketBrowse(kind)){
+      const host=panel.querySelector('.pocket-host');
+      this.pocket=new PocketLibrary(host,{
+        kind,items,initialIndex:index,lang:t,labels,asset,bookAsset,
+        isBookBright:name=>Boolean(getBrightenedBookTexture(name)),
+        brightenBook:brightenBookTexture,
+        reducedMotion:()=>motionPreference().matches,
+        onSelect:nextIdx=>{
+          this.index=nextIdx;
+          const nextItem=this.items[nextIdx];
+          panel.dataset.item=nextItem.id;
+          const h2=panel.querySelector('#collection-heading');
+          if(h2)h2.textContent=nextItem.name[this.lang];
+          const out=panel.querySelector('.collection-pager output');
+          if(out)out.innerHTML=this.counter();
+        },
+        onInspect:pickedIdx=>{
+          this.index=pickedIdx;
+          this.setBrowseMode(false);
+        },
+      });
+    }else if(kind==='dress'){
       this.views.forEach(view=>this.observer.observe(view));
       this.queuePaint();
-    }else if(kind==='book'&&!this.turn){
+    }else if(kind==='book'&&!this.turn&&!this.loupeOpen){
       this.ensureBookBrightness(item,panel.querySelector('.collection-body'));
     }
-    if(focus)panel.querySelector('['+focus.name+'="'+CSS.escape(focus.value)+'"]')?.focus({preventScroll:true});
+    if(this.loupeOpen&&!this.turn)this.mountLoupe();
+    if(focus){
+      const restored=panel.querySelector('['+focus.name+'="'+CSS.escape(focus.value)+'"]');
+      if(restored)restored.focus({preventScroll:true});
+      else if(this.loupeOpen)panel.querySelector('.loupe-canvas,[data-loupe-toggle]')?.focus({preventScroll:true});
+    }else if(this.loupeOpen&&!panel.contains(document.activeElement)){
+      panel.querySelector('.loupe-canvas,[data-loupe-toggle]')?.focus({preventScroll:true});
+    }
   }
   ensureBookBrightness(item,root){
     if(!item||!root)return Promise.resolve();

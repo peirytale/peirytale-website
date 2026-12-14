@@ -32,6 +32,41 @@ export class RunningGuideRig extends GuideRig{
  prepareSources(){
   return this.preparedSources??=warmParts(this.parts);
  }
+ waitForSource(row){
+  if(this.parts.views.has(row))return Promise.resolve();
+  this.prepareSources();
+  if(!this.preparedSources||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')return Promise.resolve();
+  return new Promise(resolve=>{
+   if(this.parts.views.has(row)){resolve();return;}
+   this.parts.rowWaiters??=new Map();
+   let list=this.parts.rowWaiters.get(row);
+   if(!list){list=[];this.parts.rowWaiters.set(row,list);}
+   list.push(resolve);
+  });
+ }
+ async prepareEntry(row=6){
+  if(this.disposed)return;
+  await this.waitForSource(row);
+  if(this.disposed)return;
+  const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  await nextFrame();
+  if(this.disposed)return;
+  const view=this.runViews.get(row)||this.prepareRun(row);
+  const textures=[view.original.head.texture,...view.meshes.map(m=>m.texture)];
+  for(let i=0;i<textures.length;i+=6){
+   if(this.disposed)return;
+   for(const texture of textures.slice(i,i+6))this.renderer.initTexture(texture);
+   await nextFrame();
+  }
+  if(!this.disposed&&this.renderer.compileAsync){
+   const r=this.renderer,prevTarget=r.getRenderTarget(),prev=view.original.group.visible;
+   view.original.group.visible=true;
+   let p;
+   try{r.setRenderTarget(this.target);p=r.compileAsync(this.scene,this.camera);}
+   finally{r.setRenderTarget(prevTarget);view.original.group.visible=prev;}
+   await p.catch(()=>{});
+  }
+ }
  async prepareDirections(dressImage,priority=false){
   await this.prepareSources();
   // Build one direction per idle turn while the workshop opens. Drawing here

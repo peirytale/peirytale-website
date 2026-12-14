@@ -1,16 +1,32 @@
-// Lift dim clothbound book textures onto cached blob URLs so CSS 3D faces
+// Lift dim indoor clothbound book photographs onto cached blob URLs so CSS 3D faces
 // never need `filter` (which breaks WebKit preserve-3d / backface-visibility).
+// Calibrated per cover/back photo to recover true daylight cotton brightness, crisp contrast,
+// and natural print vibrancy without clipping near-white lace or weave highlights.
 const TONE_BY_TEXTURE = {
-  'cover-cat': {gamma: .90, gain: 1.02, sat: 1.04},
-  'cover-sweet-pea': {gamma: .90, gain: 1.02, sat: 1.04},
-  'back-sweet-pea': {gamma: .90, gain: 1.02, sat: 1.04},
-  'swatch-cats': {gamma: .90, gain: 1.02, sat: 1.04},
-  'swatch-navy': {gamma: .75, gain: 1.05, sat: 1.10},
-  'swatch-berry-windows': {gamma: .76, gain: 1.05, sat: 1.10},
-  'swatch-red-quilt': {gamma: .76, gain: 1.05, sat: 1.10},
-  'swatch-tea-blue': {gamma: .78, gain: 1.04, sat: 1.09},
+  // Underexposed indoor front covers (p99 ~ 187-197 -> fresh daylight cotton)
+  'cover-rose':              {gamma: .81, gain: 1.19, contrast: 1.08, sat: 1.22},
+  'cover-cake':              {gamma: .80, gain: 1.19, contrast: 1.07, sat: 1.22},
+  'cover-berry':             {gamma: .80, gain: 1.18, contrast: 1.07, sat: 1.20},
+  'cover-quilt':             {gamma: .81, gain: 1.17, contrast: 1.07, sat: 1.20},
+  'cover-lavender':          {gamma: .81, gain: 1.16, contrast: 1.07, sat: 1.20},
+  'cover-red-quilt':         {gamma: .81, gain: 1.16, contrast: 1.06, sat: 1.18},
+  // Moderately lit front covers (p99 ~ 215-224)
+  'cover-cat':               {gamma: .88, gain: 1.08, contrast: 1.05, sat: 1.16},
+  'cover-indigo':            {gamma: .85, gain: 1.04, contrast: 1.05, sat: 1.16},
+  // Already well-lit front/back (p99 ~ 236)
+  'cover-sweet-pea':         {gamma: .91, gain: 1.04, contrast: 1.04, sat: 1.13},
+  'back-sweet-pea':          {gamma: .91, gain: 1.04, contrast: 1.04, sat: 1.13},
+  // Back-cover cloth textures (p99 ~ 202-222)
+  'swatch-tea-blue':         {gamma: .82, gain: 1.14, contrast: 1.06, sat: 1.20},
+  'swatch-blue-roses':       {gamma: .82, gain: 1.15, contrast: 1.07, sat: 1.22},
+  'swatch-berry-windows':    {gamma: .82, gain: 1.14, contrast: 1.06, sat: 1.20},
+  'swatch-strawberry-quilt': {gamma: .83, gain: 1.12, contrast: 1.06, sat: 1.18},
+  'swatch-lilac-labels':     {gamma: .83, gain: 1.12, contrast: 1.06, sat: 1.18},
+  'swatch-red-quilt':        {gamma: .82, gain: 1.13, contrast: 1.06, sat: 1.18},
+  'swatch-navy':             {gamma: .79, gain: 1.08, contrast: 1.05, sat: 1.16},
+  'swatch-cats':             {gamma: .88, gain: 1.08, contrast: 1.05, sat: 1.16},
 };
-const DEFAULT_BOOK_TONE = {gamma: .78, gain: 1.04, sat: 1.08};
+const DEFAULT_BOOK_TONE = {gamma: .81, gain: 1.16, contrast: 1.06, sat: 1.18};
 
 const cache = new Map();
 const pending = new Map();
@@ -20,17 +36,22 @@ export function bookTextureTone(name) {
 }
 
 export function liftTonePixels(data, tone) {
-  const {gamma, gain, sat} = tone;
+  const {gamma, gain, contrast = 1, sat} = tone;
   const lut = new Float32Array(256);
   for (let i = 0; i < 256; i++) {
-    lut[i] = Math.min(1, Math.pow(i / 255, gamma) * gain);
+    let v = Math.min(1, Math.pow(i / 255, gamma) * gain);
+    if (contrast !== 1) v = Math.max(0, Math.min(1, (v - 0.52) * contrast + 0.52));
+    lut[i] = v;
   }
   for (let i = 0; i < data.length; i += 4) {
     let r = lut[data[i]], g = lut[data[i + 1]], b = lut[data[i + 2]];
     const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-    r = luma + (r - luma) * sat;
-    g = luma + (g - luma) * sat;
-    b = luma + (b - luma) * sat;
+    // Gently taper extra saturation in very bright cotton highlights so whites stay clean.
+    const hiDamp = luma > 0.82 ? 1 - 0.35 * Math.min(1, (luma - 0.82) / 0.18) : 1;
+    const effSat = 1 + (sat - 1) * hiDamp;
+    r = luma + (r - luma) * effSat;
+    g = luma + (g - luma) * effSat;
+    b = luma + (b - luma) * effSat;
     data[i] = Math.max(0, Math.min(255, Math.round(r * 255)));
     data[i + 1] = Math.max(0, Math.min(255, Math.round(g * 255)));
     data[i + 2] = Math.max(0, Math.min(255, Math.round(b * 255)));

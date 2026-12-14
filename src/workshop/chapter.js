@@ -30,24 +30,26 @@ export class WorkshopChapter{
   if(this.mode==='castle'&&a.state==='idle'&&this.actor.state==='hidden')a.guide.drawArticulated(6,0,1);
  }
  get texture(){return ['workshop','returning','prepared','intro'].includes(this.mode)?this.workshop.texture:this.mode==='clearing'||this.mode==='revealing'?this.target.texture:this.adventure.texture;}
- prepare(background=false){
+ prepare(background=false,{waitDirections=!background,deferHints=false}={}){
   if(this.workshop.loaded)return Promise.resolve();
   if(this.preparation){if(!background)this.workshop.prioritizePreparation?.();return this.preparation;}
   this.error=null;
   this.preparing=true;
   this.emit();
-  this.preparation=this.prepareWorkshop(background);
+  this.preparation=this.prepareWorkshop(background,waitDirections,deferHints);
   return this.preparation;
  }
- async prepareWorkshop(background){
+ async prepareWorkshop(background,waitDirections,deferHints){
   try{
-   await this.workshop.prepare(background);
+   await this.workshop.prepare(background,{deferHints});
    if(!this.disposed&&this.workshop.loaded){
-    // Direct visitors start in this room and can move immediately after the
-    // entrance. Prepare its outfit geometry before releasing the loading screen.
-    const directions=this.actor.guide.prepareDirections(this.workshop.dressAtlas.image,!background);
-    if(background)directions.catch(console.warn);
-    else await directions.catch(console.warn);
+    // Direct cold boots or reduced motion need all 8 outfit directions immediately;
+    // interactive opens from the cover warm only the entrance direction (row 6)
+    // across frames, then bake the rest once idle so opening stays fluid.
+    if(!background&&!waitDirections)await this.actor.guide.prepareEntry(6).catch(console.warn);
+    const directions=this.actor.guide.prepareDirections(this.workshop.dressAtlas.image,waitDirections);
+    if(waitDirections)await directions.catch(console.warn);
+    else directions.catch(console.warn);
    }
   }catch(error){
    this.error=error.message;
