@@ -6,25 +6,32 @@ const TONE_BY_TEXTURE = {
   // Underexposed indoor front covers (p99 ~ 187-197 -> fresh daylight cotton)
   'cover-rose':              {gamma: .81, gain: 1.19, contrast: 1.08, sat: 1.22},
   'cover-cake':              {gamma: .80, gain: 1.19, contrast: 1.07, sat: 1.22},
+  'cover-cake-blue':         {gamma: .80, gain: 1.19, contrast: 1.07, sat: 1.22},
   'cover-berry':             {gamma: .80, gain: 1.18, contrast: 1.07, sat: 1.20},
   'cover-quilt':             {gamma: .81, gain: 1.17, contrast: 1.07, sat: 1.20},
   'cover-lavender':          {gamma: .81, gain: 1.16, contrast: 1.07, sat: 1.20},
   'cover-red-quilt':         {gamma: .81, gain: 1.16, contrast: 1.06, sat: 1.18},
-  // Moderately lit front covers (p99 ~ 215-224)
+  // Moderately lit front covers (p99 ~ 212-224)
   'cover-cat':               {gamma: .88, gain: 1.08, contrast: 1.05, sat: 1.16},
   'cover-indigo':            {gamma: .85, gain: 1.04, contrast: 1.05, sat: 1.16},
+  'cover-tea-party':         {gamma: .86, gain: 1.09, contrast: 1.05, sat: 1.16},
+  'cover-wine-labels':       {gamma: .84, gain: 1.08, contrast: 1.06, sat: 1.15},
   // Already well-lit front/back (p99 ~ 236)
   'cover-sweet-pea':         {gamma: .91, gain: 1.04, contrast: 1.04, sat: 1.13},
   'back-sweet-pea':          {gamma: .91, gain: 1.04, contrast: 1.04, sat: 1.13},
-  // Back-cover cloth textures (p99 ~ 202-222)
-  'swatch-tea-blue':         {gamma: .82, gain: 1.14, contrast: 1.06, sat: 1.20},
-  'swatch-blue-roses':       {gamma: .82, gain: 1.15, contrast: 1.07, sat: 1.22},
-  'swatch-berry-windows':    {gamma: .82, gain: 1.14, contrast: 1.06, sat: 1.20},
-  'swatch-strawberry-quilt': {gamma: .83, gain: 1.12, contrast: 1.06, sat: 1.18},
-  'swatch-lilac-labels':     {gamma: .83, gain: 1.12, contrast: 1.06, sat: 1.18},
-  'swatch-red-quilt':        {gamma: .82, gain: 1.13, contrast: 1.06, sat: 1.18},
-  'swatch-navy':             {gamma: .79, gain: 1.08, contrast: 1.05, sat: 1.16},
-  'swatch-cats':             {gamma: .88, gain: 1.08, contrast: 1.05, sat: 1.16},
+  // Back-cover cloth textures (p99 ~ 192-222)
+  'swatch-tea-blue':             {gamma: .82, gain: 1.14, contrast: 1.06, sat: 1.20},
+  'swatch-periwinkle-tea-party': {gamma: .81, gain: 1.17, contrast: 1.07, sat: 1.21},
+  'swatch-blue-roses':           {gamma: .82, gain: 1.15, contrast: 1.07, sat: 1.22},
+  'swatch-berry-windows':        {gamma: .82, gain: 1.14, contrast: 1.06, sat: 1.20},
+  'swatch-strawberry-quilt':     {gamma: .83, gain: 1.12, contrast: 1.06, sat: 1.18},
+  'swatch-lilac-labels':         {gamma: .83, gain: 1.12, contrast: 1.06, sat: 1.18},
+  'swatch-red-quilt':            {gamma: .82, gain: 1.13, contrast: 1.06, sat: 1.18},
+  'swatch-indigo-chrysanthemum': {gamma: .84, gain: 1.05, contrast: 1.05, sat: 1.16},
+  'swatch-pink-tea-labels':      {gamma: .85, gain: 1.11, contrast: 1.05, sat: 1.16},
+  'swatch-vintage-wine-labels':  {gamma: .84, gain: 1.08, contrast: 1.06, sat: 1.15},
+  'swatch-navy':                 {gamma: .79, gain: 1.08, contrast: 1.05, sat: 1.16},
+  'swatch-cats':                 {gamma: .88, gain: 1.08, contrast: 1.05, sat: 1.16},
 };
 const DEFAULT_BOOK_TONE = {gamma: .81, gain: 1.16, contrast: 1.06, sat: 1.18};
 

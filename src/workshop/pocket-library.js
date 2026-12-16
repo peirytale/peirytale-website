@@ -1,3 +1,5 @@
+import {swatchToneKey} from './swatch-tone.js';
+
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // Pocket Library ("袖珍圖書館") quick-browse shelf controller for books and swatches.
@@ -34,6 +36,7 @@ export class PocketLibrary {
     this.bind();
     this.layout(true);
     this.warmVisibleCovers();
+    this.warmVisibleSwatches();
   }
 
   build() {
@@ -57,10 +60,12 @@ export class PocketLibrary {
           <span class="pocket-book-ribbon" style="--ribbon:${ribbon};--ribbon-shade:${ribbonShade}" aria-hidden="true"><i>✦</i></span>
         </button>`;
       }
-      return `<button type="button" class="pocket-card pocket-swatch" data-pocket-index="${i}" data-item="${item.id}" aria-label="${name}">
+      const eager = Math.abs(i - this.activeIndex) <= 8;
+      const url = asset(item.texture);
+      return `<button type="button" class="pocket-card pocket-swatch" data-pocket-index="${i}" data-item="${item.id}" data-swatch-tone="${swatchToneKey(item.id)}" aria-label="${name}">
         <span class="pocket-swatch-pin" aria-hidden="true"></span>
         <span class="pocket-swatch-frame">
-          <img src="${asset(item.texture)}" alt="" draggable="false">
+          <img ${eager ? `src="${url}"` : `data-src="${url}"`} alt="" draggable="false">
         </span>
       </button>`;
     }).join('');
@@ -328,6 +333,7 @@ export class PocketLibrary {
       this.frame = 0;
       this.layout(true);
       this.warmVisibleCovers();
+      this.warmVisibleSwatches();
       return;
     }
     this.kick();
@@ -340,6 +346,7 @@ export class PocketLibrary {
     this.dots.forEach((dot, i) => dot.setAttribute('aria-pressed', String(i === index)));
     this.onSelect(index);
     this.warmVisibleCovers();
+    this.warmVisibleSwatches();
   }
 
   kick() {
@@ -355,6 +362,7 @@ export class PocketLibrary {
         this.pos = this.target;
         this.layout(true);
         this.warmVisibleCovers();
+        this.warmVisibleSwatches();
         return;
       }
       this.pos += diff * (1 - Math.exp(-12.5 * dt));
@@ -397,6 +405,7 @@ export class PocketLibrary {
       const isCenter = i === nearest;
 
       card.style.visibility = 'visible';
+      if (this.kind === 'fabric') this.hydrateCard(i);
       card.style.pointerEvents = fade > 0.25 ? 'auto' : 'none';
       card.style.opacity = fade.toFixed(3);
       card.style.zIndex = String(30 - Math.round(abs * 5));
@@ -409,6 +418,21 @@ export class PocketLibrary {
         card.removeAttribute('aria-current');
         card.tabIndex = settled && abs <= 2.2 ? 0 : -1;
       }
+    }
+  }
+
+  hydrateCard(index) {
+    const img = this.cards[index]?.querySelector('img[data-src]');
+    if (!img) return;
+    img.src = img.dataset.src;
+    delete img.dataset.src;
+  }
+
+  warmVisibleSwatches() {
+    if (this.kind !== 'fabric') return;
+    const center = this.activeIndex;
+    for (let i = Math.max(0, center - 8); i <= Math.min(this.items.length - 1, center + 8); i++) {
+      this.hydrateCard(i);
     }
   }
 

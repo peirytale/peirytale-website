@@ -7,6 +7,7 @@ import {brightenBookTexture,clearBrightenedBookTextures,getBrightenedBookTexture
 import {paintGarment,preloadGarmentMesh,warmGarment} from './garment.js';
 import {objects} from './layout.js';
 import {PocketLibrary} from './pocket-library.js';
+import {swatchToneKey} from './swatch-tone.js';
 import './collection-viewer.css';
 
 const original = (name, ext='webp') => import.meta.env.BASE_URL+'assets/collection-'+name+'.'+ext;
@@ -115,16 +116,19 @@ export async function warmCollections(signal){
     if(item.back)queue.add(original(item.back));
   };
   // Prioritize what a click on the illustrated room can open immediately.
-  // Interleave the shelves so all swatches start before the full book list ends.
+  // Interleave the shelves so featured swatches start before the full book list ends,
+  // while keeping the full 108-swatch archive lazy-loaded on demand.
+  const MAX_WARM_SWATCHES=12;
   const entries=shelves.map(([kind,items])=>[...new Set(objects.filter(object=>object.kind===kind)
     .map(object=>items[entryIndex(items,object.id)]))]);
   for(let i=0;i<Math.max(...entries.map(items=>items.length));i++){
     for(const items of entries)enqueue(items[i]);
   }
   for(let i=0;i<length;i++){
-    for(const [,items] of shelves){
-      if(i>=items.length)continue;
-      enqueue(items[i%2?items.length-Math.ceil(i/2):i/2]);
+    for(const [kind,items] of shelves){
+      const limit=kind==='fabric'?Math.min(items.length,MAX_WARM_SWATCHES):items.length;
+      if(i>=limit)continue;
+      enqueue(items[i%2?limit-Math.ceil(i/2):i/2]);
     }
   }
   const photos=queue.values();
@@ -430,6 +434,7 @@ export class CollectionViewer {
     outgoing.className='collection-outgoing';
     outgoing.dataset.collection=this.object.kind;
     outgoing.dataset.item=item.id;
+    if(this.object.kind==='fabric')outgoing.dataset.swatchTone=swatchToneKey(item.id);
     outgoing.inert=true;
     outgoing.setAttribute('aria-hidden','true');
     Object.assign(outgoing.style,{top:body.offsetTop+'px',left:body.offsetLeft+'px',
@@ -620,6 +625,8 @@ export class CollectionViewer {
       : '';
     panel.dataset.collection=kind;
     panel.dataset.item=item.id;
+    if(kind==='fabric')panel.dataset.swatchTone=swatchToneKey(item.id);
+    else delete panel.dataset.swatchTone;
     panel.dataset.viewMode=this.browseMode?'browse':'detail';
     panel.dataset.loupe=this.loupeOpen?'open':'closed';
     panel.innerHTML='<div class="collection-head"><span class="collection-category"><span aria-hidden="true">✦</span>'+category+'</span><div class="collection-head-actions">'+backBrowseBtn+'<button type="button" data-workshop="close" aria-label="'+labels.close[t]+'" title="'+labels.close[t]+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9"/></svg></button></div><div class="collection-title-wrap"><h2 id="collection-heading">'+title+'</h2><span class="sr-only">'+object.label[t]+'</span></div></div><div class="collection-body">'+body+'</div><div class="collection-foot">'+inspectBtn+originalLink+outfit+nav+'</div>';
@@ -636,6 +643,7 @@ export class CollectionViewer {
           this.index=nextIdx;
           const nextItem=this.items[nextIdx];
           panel.dataset.item=nextItem.id;
+          if(kind==='fabric')panel.dataset.swatchTone=swatchToneKey(nextItem.id);
           const h2=panel.querySelector('#collection-heading');
           if(h2)h2.textContent=nextItem.name[this.lang];
           const out=panel.querySelector('.collection-pager output');

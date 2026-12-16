@@ -398,49 +398,21 @@
   aspect-ratio:1; object-fit:cover; border-radius:4px;
   filter:brightness(1.15) contrast(1.03) saturate(1.08);
 }
-/* Adaptive sunlit lift scoped per panel/outgoing body so turning pages never shifts the outgoing swatch's color */
-:is(.collection-panel,.collection-outgoing):is(
-  [data-item=fabric-navy],
-  [data-item=fabric-stationery],
-  [data-item=fabric-paper-pieces],
-  [data-item=fabric-stripe-bouquet],
-  [data-item=fabric-daisy],
-  [data-item=fabric-berry-windows],
-  [data-item=fabric-red-quilt],
-  [data-item=fabric-tea-blue]
-) > .collection-body .cloth-study img,
-.pocket-swatch:is(
-  [data-item=fabric-navy],
-  [data-item=fabric-stationery],
-  [data-item=fabric-paper-pieces],
-  [data-item=fabric-stripe-bouquet],
-  [data-item=fabric-daisy],
-  [data-item=fabric-berry-windows],
-  [data-item=fabric-red-quilt],
-  [data-item=fabric-tea-blue]
-) img {
+/* Adaptive sunlit lift scoped per panel/outgoing body and Pocket Library card via data-swatch-tone */
+:is(.collection-panel,.collection-outgoing)[data-swatch-tone=dark] > .collection-body .cloth-study img,
+.pocket-swatch[data-swatch-tone=dark] img {
   filter:brightness(1.24) contrast(1.04) saturate(1.12);
 }
-:is(.collection-panel,.collection-outgoing):is([data-item=fabric-berry-blue],[data-item=fabric-chess]) > .collection-body .cloth-study img,
-.pocket-swatch:is([data-item=fabric-berry-blue],[data-item=fabric-chess]) img {
+:is(.collection-panel,.collection-outgoing)[data-swatch-tone=deep] > .collection-body .cloth-study img,
+.pocket-swatch[data-swatch-tone=deep] img {
   filter:brightness(1.36) contrast(1.06) saturate(1.14);
 }
-:is(.collection-panel,.collection-outgoing)[data-item=fabric-black-gingham] > .collection-body .cloth-study img,
-.pocket-swatch[data-item=fabric-black-gingham] img {
+:is(.collection-panel,.collection-outgoing)[data-swatch-tone=bw] > .collection-body .cloth-study img,
+.pocket-swatch[data-swatch-tone=bw] img {
   filter:brightness(1.30) contrast(1.06) saturate(1.02);
 }
-:is(.collection-panel,.collection-outgoing):is(
-  [data-item=fabric-cats],
-  [data-item=fabric-pink-gingham],
-  [data-item=fabric-blue-filigree],
-  [data-item=tea-cloth]
-) > .collection-body .cloth-study img,
-.pocket-swatch:is(
-  [data-item=fabric-cats],
-  [data-item=fabric-pink-gingham],
-  [data-item=fabric-blue-filigree],
-  [data-item=tea-cloth]
-) img {
+:is(.collection-panel,.collection-outgoing)[data-swatch-tone=light] > .collection-body .cloth-study img,
+.pocket-swatch[data-swatch-tone=light] img {
   filter:brightness(1.08) contrast(1.02) saturate(1.05);
 }
 
